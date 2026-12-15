@@ -49,8 +49,12 @@ const SALES_COLUMN_ALIASES: HeaderAliasMap<Exclude<keyof SalesRecord, 'period'>>
   qty: ['qty', 'quantity'],
   hpp: ['hpp', 'cogs', 'cost'],
   hargaJualNormal: ['harga jual normal', 'harga jual', 'selling price', 'normal price'],
+  pdisc1: ['pdisc1', 'pdisc 1', 'persen disc 1', 'disc 1'],
+  pdisc2: ['pdisc2', 'pdisc 2', 'persen disc 2', 'disc 2'],
   disc: ['disc', 'discount'],
   subtotal: ['subtotal', 'nett sales', 'net sales', 'amount'],
+  noPolisi: ['no. polisi', 'no polisi', 'nopol', 'plat nomor', 'police no'],
+  customer: ['customer', 'pelanggan', 'nama customer'],
 };
 
 const SOH_COLUMN_ALIASES: HeaderAliasMap<Exclude<keyof SOHRecord, 'period' | 'region'>> = {
@@ -167,9 +171,21 @@ function isNonEmptyRow(row: unknown[]): boolean {
   return row.some((cell) => String(cell ?? '').trim() !== '');
 }
 
+function unwrapCellValue(val: unknown): unknown {
+  if (val && typeof val === 'object' && !(val instanceof Date)) {
+    const obj = val as Record<string, unknown>;
+    if ('result' in obj) return obj.result ?? '';
+    if ('richText' in obj && Array.isArray(obj.richText)) {
+      return obj.richText.map((part: { text?: string }) => part?.text ?? '').join('');
+    }
+    if ('text' in obj) return obj.text ?? '';
+  }
+  return val;
+}
+
 function getCell(row: unknown[], index: number): unknown {
   if (index < 0) return '';
-  return row[index];
+  return unwrapCellValue(row[index]);
 }
 
 function parseDateValue(value: unknown): string {
@@ -219,7 +235,9 @@ export async function parseSalesExcel(file: File): Promise<SalesRecord[]> {
   const workbook = new ExcelJS.Workbook();
   const data = await file.arrayBuffer();
   await workbook.xlsx.load(data);
-  const sheet = workbook.worksheets[0];
+  const sheet =
+    workbook.worksheets.find((ws) => ws.name.trim().toUpperCase() === 'DNS') ||
+    workbook.worksheets[0];
   if (!sheet) throw new Error('File Excel tidak memiliki worksheet.');
 
   const rows = getSheetRows(sheet);
@@ -229,32 +247,44 @@ export async function parseSalesExcel(file: File): Promise<SalesRecord[]> {
     throw new Error('Header kolom Sales tidak dikenali.');
   }
 
-  const normalizedHeaders = rows[headerRowIndex].map((cell) => normalizeColumnName(String(cell ?? '')));
+  const normalizedHeaders = rows[headerRowIndex].map((cell) => normalizeColumnName(String(unwrapCellValue(cell) ?? '')));
   const indexes = getColumnIndexes(normalizedHeaders, SALES_COLUMN_ALIASES);
   const dataRows = rows.slice(headerRowIndex + 1).filter(isNonEmptyRow);
 
   const records: SalesRecord[] = dataRows
-    .map((row) => ({
-      tanggal: parseDateValue(getCell(row, indexes.tanggal)),
-      namaCabang: String(getCell(row, indexes.namaCabang) || '').trim(),
-      kodeToko: normalizeProductCode(getCell(row, indexes.kodeToko)),
-      namaToko: String(getCell(row, indexes.namaToko) || '').trim(),
-      nomorTransaksi: String(getCell(row, indexes.nomorTransaksi) || '').trim(),
-      brand: String(getCell(row, indexes.brand) || '').trim(),
-      jenis: String(getCell(row, indexes.jenis) || '').trim(),
-      departement: String(getCell(row, indexes.departement) || '').trim(),
-      category: String(getCell(row, indexes.category) || '').trim(),
-      skuLama: String(getCell(row, indexes.skuLama) || '').trim(),
-      kodeProduk: normalizeProductCode(getCell(row, indexes.kodeProduk)),
-      namaPanjang: String(getCell(row, indexes.namaPanjang) || '').trim(),
-      qty: parseNum(getCell(row, indexes.qty)),
-      hpp: parseNum(getCell(row, indexes.hpp)),
-      hargaJualNormal: parseNum(getCell(row, indexes.hargaJualNormal)),
-      disc: parseNum(getCell(row, indexes.disc)),
-      subtotal: parseNum(getCell(row, indexes.subtotal)),
-      period: '', // Will be set during save
-    }))
-    .filter((record) => record.kodeProduk && record.qty > 0);
+    .map((row) => {
+      const jenis = String(getCell(row, indexes.jenis) || '').trim();
+      const departementRaw = indexes.departement !== -1
+        ? String(getCell(row, indexes.departement) || '').trim()
+        : '';
+
+      return {
+        tanggal: parseDateValue(getCell(row, indexes.tanggal)),
+        namaCabang: String(getCell(row, indexes.namaCabang) || '').trim(),
+        kodeToko: normalizeProductCode(getCell(row, indexes.kodeToko)),
+        namaToko: String(getCell(row, indexes.namaToko) || '').trim(),
+        nomorTransaksi: String(getCell(row, indexes.nomorTransaksi) || '').trim(),
+        brand: String(getCell(row, indexes.brand) || '').trim(),
+        jenis,
+        // Format DNS terbaru tidak memiliki kolom DEPARTEMENT; gunakan JENIS sebagai fallback agar filter & tampilan tetap informatif
+        departement: departementRaw || jenis,
+        category: String(getCell(row, indexes.category) || '').trim(),
+        skuLama: String(getCell(row, indexes.skuLama) || '').trim(),
+        kodeProduk: normalizeProductCode(getCell(row, indexes.kodeProduk)),
+        namaPanjang: String(getCell(row, indexes.namaPanjang) || '').trim(),
+        qty: parseNum(getCell(row, indexes.qty)),
+        hpp: parseNum(getCell(row, indexes.hpp)),
+        hargaJualNormal: parseNum(getCell(row, indexes.hargaJualNormal)),
+        pdisc1: parseNum(getCell(row, indexes.pdisc1)),
+        pdisc2: parseNum(getCell(row, indexes.pdisc2)),
+        disc: parseNum(getCell(row, indexes.disc)),
+        subtotal: parseNum(getCell(row, indexes.subtotal)),
+        noPolisi: String(getCell(row, indexes.noPolisi) || '').trim(),
+        customer: String(getCell(row, indexes.customer) || '').trim(),
+        period: '', // Will be set during save
+      };
+    })
+    .filter((record) => record.kodeProduk && record.qty !== 0);
 
   return records;
 }
@@ -587,6 +617,7 @@ export function calculateSuggestedOrders(sales: SalesRecord[], soh: SOHRecord[],
     const avgDaily = entry.totalQty / periodDays;
     const sample = sales.find(s => s.kodeProduk === kodeProduk);
     const neededStock = Math.ceil(avgDaily * leadTimeDays);
+    if (neededStock <= 0) continue;
     
     orders.push({
       kodeProduk,
@@ -674,7 +705,8 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
         namaPanjang: s.namaPanjang,
         brand: s.brand,
         category: s.category,
-        departement: s.departement,
+        departement: s.departement || s.jenis,
+        jenis: s.jenis,
         totalQtySold: 0,
         totalRevenue: 0,
         avgDailySales: 0,

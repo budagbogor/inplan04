@@ -16,8 +16,12 @@ export interface SalesRecord {
   qty: number;
   hpp: number;
   hargaJualNormal: number;
+  pdisc1?: number;
+  pdisc2?: number;
   disc: number;
   subtotal: number;
+  noPolisi?: string;
+  customer?: string;
   period: string; // YYYY-MM
 }
 
@@ -51,6 +55,7 @@ export interface SkuSummary {
   brand: string;
   category: string;
   departement: string;
+  jenis?: string;
   totalQtySold: number;
   totalRevenue: number;
   avgDailySales: number;

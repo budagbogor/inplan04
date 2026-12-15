@@ -36,7 +36,7 @@ function detectFileType(fileName: string): DataType {
     if (lower.includes('sby') || lower.includes('surabaya')) return 'soh-sby';
     return 'soh-jkt';
   }
-  if (lower.includes('sales') || lower.includes('nett') || lower.includes('penjualan')) {
+  if (lower.includes('sales') || lower.includes('nett') || lower.includes('penjualan') || lower.includes('dns') || lower.includes('report daily')) {
     return 'sales';
   }
   return 'sales';

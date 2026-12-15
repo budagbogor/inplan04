@@ -77,7 +77,7 @@ function parseQuery(raw: string): ParsedQuery {
     if (['tag', 'tagproduk', 'tag_produk'].includes(key)) return 'tag';
     if (['store', 'toko', 'kdtoko', 'kode_toko'].includes(key)) return 'store';
     if (['cabang', 'branch'].includes(key)) return 'cabang';
-    if (['dept', 'departement', 'department'].includes(key)) return 'dept';
+    if (['dept', 'departement', 'department', 'jenis'].includes(key)) return 'dept';
     if (['moving', 'mov', 'fsn', 'kelas'].includes(key)) return 'moving';
     return null;
   };
@@ -228,7 +228,7 @@ export default function ProductSearchPage() {
         namaPanjang = namaPanjang || s.namaPanjang;
         brand = brand || s.brand;
         category = category || s.category;
-        departement = departement || s.departement;
+        departement = departement || s.departement || s.jenis;
         if (s.skuLama) skuLamaSet.add(String(s.skuLama).trim());
         totalQtySold += s.qty;
         totalRevenue += s.subtotal;
