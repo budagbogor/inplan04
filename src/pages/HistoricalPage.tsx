@@ -240,8 +240,8 @@ export default function HistoricalPage() {
                       itemStyle={{ fontSize: '12px' }}
                     />
                     <Legend />
-                    <Line yAxisId="left" type="monotone" dataKey="ito" stroke="hsl(var(--primary))" strokeWidth={3} dot={{ r: 4, fill: 'hsl(var(--primary))' }} name="Turnover (ITO)" />
-                    <Line yAxisId="right" type="monotone" dataKey="efficiency" stroke="hsl(var(--accent))" strokeWidth={3} dot={{ r: 4, fill: 'hsl(var(--accent))' }} name="Efficiency (%)" />
+                    <Line yAxisId="left" type="monotone" dataKey="ito" stroke="#2563eb" strokeWidth={3} dot={{ r: 4, fill: '#2563eb' }} activeDot={{ r: 6 }} name="Turnover (ITO)" />
+                    <Line yAxisId="right" type="monotone" dataKey="efficiency" stroke="#f59e0b" strokeWidth={3} dot={{ r: 4, fill: '#f59e0b' }} activeDot={{ r: 6 }} name="Efficiency (%)" />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -285,12 +285,12 @@ export default function HistoricalPage() {
                   <AreaChart data={chartData}>
                     <defs>
                       <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.1}/>
-                        <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0}/>
+                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.22}/>
+                        <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
                       </linearGradient>
                       <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="hsl(var(--accent))" stopOpacity={0.1}/>
-                        <stop offset="95%" stopColor="hsl(var(--accent))" stopOpacity={0}/>
+                        <stop offset="5%" stopColor="#2563eb" stopOpacity={0.22}/>
+                        <stop offset="95%" stopColor="#2563eb" stopOpacity={0}/>
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--muted))" />
@@ -303,8 +303,8 @@ export default function HistoricalPage() {
                       contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', borderRadius: '12px' }}
                     />
                     <Legend />
-                    <Area type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" fillOpacity={1} fill="url(#colorRev)" name="Total Revenue" />
-                    <Area type="monotone" dataKey="stockValue" stroke="hsl(var(--accent))" fillOpacity={1} fill="url(#colorVal)" name="Inventory Value" />
+                    <Area type="monotone" dataKey="revenue" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#colorRev)" activeDot={{ r: 5 }} name="Total Revenue" />
+                    <Area type="monotone" dataKey="stockValue" stroke="#2563eb" strokeWidth={2.5} fillOpacity={1} fill="url(#colorVal)" activeDot={{ r: 5 }} name="Inventory Value" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>

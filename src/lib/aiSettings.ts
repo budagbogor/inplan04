@@ -12,28 +12,41 @@ export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
 export const SUMOPOD_MODELS = [
-  { id: 'gpt-4o-mini', name: 'GPT-4o Mini (Cost-Effective)', provider: 'OpenAI' },
-  { id: 'gpt-4o', name: 'GPT-4o (High Intelligence)', provider: 'OpenAI' },
-  { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', provider: 'Anthropic' },
-  { id: 'deepseek-chat', name: 'DeepSeek Chat', provider: 'DeepSeek' },
-  { id: 'gemini/gemini-2.0-flash', name: 'Gemini 2.0 Flash', provider: 'Google' },
-  { id: 'gemini/gemini-2.0-pro-exp-02-05', name: 'Gemini 2.0 Pro Exp', provider: 'Google' },
+  { id: 'gpt-5.4-mini', name: 'GPT-5.4 Mini (Cost-Effective)', provider: 'OpenAI' },
+  { id: 'gpt-5.5', name: 'GPT-5.5 (High Intelligence)', provider: 'OpenAI' },
+  { id: 'claude-haiku-5.5', name: 'Claude Haiku 5.5', provider: 'Anthropic' },
+  { id: 'claude-sonnet-5.5', name: 'Claude Sonnet 5.5', provider: 'Anthropic' },
+  { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', provider: 'DeepSeek' },
+  { id: 'gemini/gemini-3.8-flash', name: 'Gemini 3.8 Flash', provider: 'Google' },
+  { id: 'gemini/gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', provider: 'Google' },
 ];
 
 export const OPENROUTER_FREE_MODELS = [
-  { id: 'openrouter/auto', name: 'Auto Switch (Free Models Router)', provider: 'OpenRouter' },
-  { id: 'google/gemini-2.0-flash-lite-preview-02-05:free', name: 'Gemini 2.0 Flash Lite (Free)', provider: 'Google' },
-  { id: 'deepseek/deepseek-chat:free', name: 'DeepSeek V3 (Free)', provider: 'DeepSeek' },
-  { id: 'meta-llama/llama-3.2-3b-instruct:free', name: 'Llama 3.2 3B Instruct (Free)', provider: 'Meta' },
-  { id: 'qwen/qwen-2-72b-instruct:free', name: 'Qwen 2 72B Instruct (Free)', provider: 'Qwen' },
-  { id: 'mistralai/mistral-7b-instruct:free', name: 'Mistral 7B Instruct (Free)', provider: 'Mistral' },
+  { id: 'openrouter/free', name: 'Auto Switch (Free Models Router)', provider: 'OpenRouter' },
+  { id: 'google/gemma-4-31b-it:free', name: 'Gemma 4 31B (Free)', provider: 'Google' },
+  { id: 'google/gemma-4-26b-a4b-it:free', name: 'Gemma 4 26B A4B (Free)', provider: 'Google' },
+  { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', name: 'Nemotron 3 Ultra 550B (Free)', provider: 'NVIDIA' },
+  { id: 'nvidia/nemotron-3.5-lightning:free', name: 'Nemotron 3.5 Lightning (Free)', provider: 'NVIDIA' },
+  { id: 'z-ai/glm-5.3:free', name: 'GLM 5.3 (Free)', provider: 'Z.ai' },
+  { id: 'meta/muse-ember-1.1:free', name: 'Meta Muse Ember 1.1 (Free)', provider: 'Meta' },
 ];
 
 export const GEMINI_MODELS = [
-  { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', provider: 'Google' },
-  { id: 'gemini-2.0-pro', name: 'Gemini 2.0 Pro', provider: 'Google' },
-  { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro', provider: 'Google' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', provider: 'Google' },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', provider: 'Google' },
+  { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro Preview', provider: 'Google' },
+  { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', provider: 'Google' },
 ];
+
+export function getModelsForProvider(provider: string) {
+  if (provider === 'OpenRouter') return OPENROUTER_FREE_MODELS;
+  if (provider === 'Gemini') return GEMINI_MODELS;
+  return SUMOPOD_MODELS;
+}
+
+export function getDefaultModelForProvider(provider: string): string {
+  return getModelsForProvider(provider)[0].id;
+}
 
 const STORAGE_KEY = 'mobeng_ai_settings';
 
@@ -46,6 +59,10 @@ export function getAISettings(): AISettings {
       if (!parsed.provider) {
         parsed.provider = 'SumoPod';
       }
+      const validModels = getModelsForProvider(parsed.provider);
+      if (!parsed.model || !validModels.some(m => m.id === parsed.model)) {
+        parsed.model = validModels[0].id;
+      }
       return parsed;
     } catch (e) {
       console.error('Failed to parse AI settings', e);
@@ -53,7 +70,7 @@ export function getAISettings(): AISettings {
   }
   return {
     provider: 'SumoPod',
-    model: 'gpt-4o-mini',
+    model: getDefaultModelForProvider('SumoPod'),
     apiKey: '',
   };
 }

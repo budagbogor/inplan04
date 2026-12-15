@@ -12,7 +12,7 @@ import { getOrderSettings, saveOrderSettings, DEFAULT_ORDER_SETTINGS, syncSettin
 import { getSOHData, invalidateCache } from '@/lib/dataStore';
 import type { OrderSettings, SupplierLeadTime, SOHRecord } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { getAISettings, saveAISettings, SUMOPOD_MODELS, OPENROUTER_FREE_MODELS, GEMINI_MODELS, SUMOPOD_BASE_URL, OPENROUTER_BASE_URL, GEMINI_BASE_URL } from '@/lib/aiSettings';
+import { getAISettings, saveAISettings, getDefaultModelForProvider, getModelsForProvider, SUMOPOD_BASE_URL, OPENROUTER_BASE_URL, GEMINI_BASE_URL } from '@/lib/aiSettings';
 
 interface SkuInfo {
   kodeProduk: string;
@@ -308,7 +308,7 @@ export default function SettingsPage() {
                 onChange={e => setAiSettings(prev => ({ 
                   ...prev, 
                   provider: e.target.value,
-                  model: e.target.value === 'OpenRouter' ? 'openrouter/auto' : (e.target.value === 'Gemini' ? 'gemini-2.0-flash' : 'gpt-4o-mini')
+                  model: getDefaultModelForProvider(e.target.value)
                 }))}
               >
                 <option value="SumoPod">SumoPod API</option>
@@ -324,7 +324,7 @@ export default function SettingsPage() {
                 value={aiSettings.model}
                 onChange={e => setAiSettings(prev => ({ ...prev, model: e.target.value }))}
               >
-                {(aiSettings.provider === 'OpenRouter' ? OPENROUTER_FREE_MODELS : aiSettings.provider === 'Gemini' ? GEMINI_MODELS : SUMOPOD_MODELS).map(m => (
+                {getModelsForProvider(aiSettings.provider).map(m => (
                   <option key={m.id} value={m.id}>{m.name} ({m.provider})</option>
                 ))}
               </select>
