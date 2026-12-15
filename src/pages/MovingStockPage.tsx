@@ -401,7 +401,7 @@ export default function MovingStockPage() {
                   <table className="w-full text-xs sm:text-sm text-left border-collapse">
                     <thead className="sticky top-0 bg-muted z-10">
                       <tr className="text-muted-foreground border-b uppercase tracking-wider text-[10px] font-bold">
-                        <th className="px-4 py-3">Part / SKU</th>
+                        <th className="px-4 py-3 min-w-[240px]">Part / SKU</th>
                         <th className="px-4 py-3">Brand / Kategori</th>
                         <th className="px-4 py-3 text-right">Avg Sales/Bln</th>
                         <th className="px-4 py-3 text-right">Total SOH</th>
@@ -428,9 +428,9 @@ export default function MovingStockPage() {
                             className="hover:bg-muted/30 transition-colors align-top cursor-pointer"
                             onClick={() => setSelectedSku(sku)}
                           >
-                            <td className="px-4 py-3">
+                            <td className="px-4 py-3 min-w-[240px]">
                               <div className="font-bold font-mono text-xs">{sku.kodeProduk}</div>
-                              <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{sku.namaPanjang}</div>
+                              <div className="text-xs text-muted-foreground mt-0.5 whitespace-normal break-words">{sku.namaPanjang}</div>
                               {sku.tagProduk && (
                                 <Badge variant="outline" className="mt-1 text-[10px] py-0 px-1.5">Tag: {sku.tagProduk}</Badge>
                               )}
