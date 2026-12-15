@@ -452,6 +452,35 @@ export async function getSalesDataForPeriods(periods: string[]): Promise<SalesRe
   return results.flat();
 }
 
+/**
+ * Mengambil data penjualan beserta bulan-bulan sebelumnya (rolling window) saat user memilih 1 periode
+ * (misalnya bulan terakhir), agar perhitungan moving stock / avg monthly sales tetap akurat
+ * menggunakan data report aktual yang sudah terupload.
+ */
+export async function getSalesDataWithHistory(
+  selectedPeriods: string[],
+  windowMonths = 3
+): Promise<{ sales: SalesRecord[]; usedPeriods: string[] }> {
+  if (selectedPeriods.length === 0) return { sales: [], usedPeriods: [] };
+  if (selectedPeriods.length > 1) {
+    const sales = await getSalesDataForPeriods(selectedPeriods);
+    return { sales, usedPeriods: [...selectedPeriods].sort().reverse() };
+  }
+
+  const anchor = selectedPeriods[0];
+  const files = await getUploadedFiles();
+  const salesPeriods = Array.from(
+    new Set(files.filter((f) => f.type === 'sales' && f.period && f.period <= anchor).map((f) => f.period))
+  )
+    .sort()
+    .reverse()
+    .slice(0, windowMonths);
+
+  const targetPeriods = salesPeriods.length > 0 ? salesPeriods : [anchor];
+  const sales = await getSalesDataForPeriods(targetPeriods);
+  return { sales, usedPeriods: targetPeriods };
+}
+
 export async function getSOHDataForPeriods(periods: string[]): Promise<SOHRecord[]> {
   if (periods.length === 0) return [];
   // SOH is a point-in-time stock snapshot: use the latest selected period that has SOH data
@@ -658,20 +687,27 @@ export function calculateSuggestedOrders(sales: SalesRecord[], soh: SOHRecord[],
 
 export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import('./types').SkuSummary[] {
   const map = new Map<string, import('./types').SkuSummary & { stores: Set<string> }>();
-  const allDates = new Set(sales.map(s => s.tanggal));
-  const periodDays = Math.max(allDates.size, 1);
+  const allDates = new Set(sales.map(s => s.tanggal).filter(Boolean));
+  const periodDays = allDates.size > 0 ? allDates.size : 30;
+  const salesPeriodsCount = new Set(sales.map(s => s.period).filter(Boolean)).size;
+  // Jika data penjualan yang terupload sudah mencakup >= 2 periode atau >= 45 hari,
+  // prioritaskan perhitungan langsung dari data sales aktual dibanding angka statis M3/M2/M1 di SOH.
+  const hasSufficientSalesHistory = salesPeriodsCount >= 2 || periodDays >= 45;
 
-  // Build SOH monthly avg map: kodeProduk -> { m3, m2, m1 totals and count }
-  const sohMap = new Map<string, { totalM3: number; totalM2: number; totalM1: number; count: number }>();
+  // Build SOH monthly avg map: kodeProduk -> { m3, m2, m1 totals, soh, value, tag, count }
+  const sohMap = new Map<string, { totalM3: number; totalM2: number; totalM1: number; totalSoh: number; totalValue: number; tag: string; count: number }>();
   if (soh) {
     for (const s of soh) {
       if (!sohMap.has(s.kodeProduk)) {
-        sohMap.set(s.kodeProduk, { totalM3: 0, totalM2: 0, totalM1: 0, count: 0 });
+        sohMap.set(s.kodeProduk, { totalM3: 0, totalM2: 0, totalM1: 0, totalSoh: 0, totalValue: 0, tag: s.tagProduk || '', count: 0 });
       }
       const entry = sohMap.get(s.kodeProduk)!;
       entry.totalM3 += s.avgSalesM3;
       entry.totalM2 += s.avgSalesM2;
       entry.totalM1 += s.avgSalesM1;
+      entry.totalSoh += s.soh;
+      entry.totalValue += s.valueStock;
+      if (!entry.tag && s.tagProduk) entry.tag = s.tagProduk;
       entry.count++;
     }
   }
@@ -698,14 +734,24 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
     for (const s of soh) {
       if (!storeInfoMap.has(s.kodeToko)) storeInfoMap.set(s.kodeToko, s.namaToko);
       const key = `${s.kodeProduk}__${s.kodeToko}`;
-      sohLookup.set(key, { 
-        soh: s.soh, 
-        value: s.valueStock, 
-        tag: s.tagProduk,
-        avgM3: s.avgSalesM3,
-        avgM2: s.avgSalesM2,
-        avgM1: s.avgSalesM1
-      });
+      const existing = sohLookup.get(key);
+      if (existing) {
+        existing.soh += s.soh;
+        existing.value += s.valueStock;
+        existing.avgM3 += s.avgSalesM3;
+        existing.avgM2 += s.avgSalesM2;
+        existing.avgM1 += s.avgSalesM1;
+        if (!existing.tag && s.tagProduk) existing.tag = s.tagProduk;
+      } else {
+        sohLookup.set(key, { 
+          soh: s.soh, 
+          value: s.valueStock, 
+          tag: s.tagProduk,
+          avgM3: s.avgSalesM3,
+          avgM2: s.avgSalesM2,
+          avgM1: s.avgSalesM1
+        });
+      }
     }
   }
 
@@ -713,9 +759,7 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
 
   for (const s of sales) {
     if (!map.has(s.kodeProduk)) {
-      // Find tag from any store for this SKU
-      const sampleSohKey = Array.from(sohLookup.keys()).find(k => k.startsWith(`${s.kodeProduk}__`));
-      const tag = sampleSohKey ? sohLookup.get(sampleSohKey)?.tag : '';
+      const tag = sohMap.get(s.kodeProduk)?.tag || '';
 
       map.set(s.kodeProduk, {
         kodeProduk: s.kodeProduk,
@@ -734,7 +778,7 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
         movingClass: 'dead',
         totalSoh: 0,
         stores: new Set(),
-        period: sales[0]?.period || '',
+        period: s.period || '',
       });
     }
     const entry = map.get(s.kodeProduk)!;
@@ -743,51 +787,100 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
     entry.stores.add(s.kodeToko);
   }
 
+  // Include SKUs that exist in SOH (even with 0 sales) so Dead Stock & non-moving items are properly classified
+  if (soh) {
+    for (const s of soh) {
+      if (!map.has(s.kodeProduk)) {
+        const sohEntry = sohMap.get(s.kodeProduk);
+        const hasActivityOrStock = sohEntry && (
+          sohEntry.totalSoh > 0 ||
+          sohEntry.totalValue > 0 ||
+          sohEntry.totalM3 > 0 ||
+          sohEntry.totalM2 > 0 ||
+          sohEntry.totalM1 > 0
+        );
+        if (!hasActivityOrStock) continue;
+
+        map.set(s.kodeProduk, {
+          kodeProduk: s.kodeProduk,
+          namaPanjang: s.namaPanjang,
+          brand: s.brand,
+          category: s.category,
+          departement: '',
+          jenis: '',
+          totalQtySold: 0,
+          totalRevenue: 0,
+          avgDailySales: 0,
+          avgMonthlySales: 0,
+          storeCount: 0,
+          tagProduk: s.tagProduk || '',
+          storeDetails: [],
+          movingClass: 'dead',
+          totalSoh: 0,
+          stores: new Set(),
+          period: s.period || '',
+        });
+      } else {
+        const entry = map.get(s.kodeProduk)!;
+        if (!entry.namaPanjang && s.namaPanjang) entry.namaPanjang = s.namaPanjang;
+        if (!entry.brand && s.brand) entry.brand = s.brand;
+        if (!entry.category && s.category) entry.category = s.category;
+        if (!entry.tagProduk && s.tagProduk) entry.tagProduk = s.tagProduk;
+      }
+    }
+  }
+
+  const classifyMoving = (avgMonthly: number): 'very_fast' | 'fast' | 'medium' | 'slow' | 'dead' => {
+    if (avgMonthly >= 10) return 'very_fast';
+    if (avgMonthly >= 4) return 'fast';
+    if (avgMonthly >= 1) return 'medium';
+    if (avgMonthly > 0) return 'slow';
+    return 'dead';
+  };
+
   return Array.from(map.values()).map(e => {
     // Generate store-level details for ALL stores
     const storeDetails = allStoreCodes.map(kodeToko => {
       const key = `${e.kodeProduk}__${kodeToko}`;
       const sDetail = sohLookup.get(key);
-      const storeAvgMonthly = sDetail 
-        ? (sDetail.avgM3 + sDetail.avgM2 + sDetail.avgM1) / 3 
-        : (salesLookup.get(key) || 0) / periodDays * 30;
-
-      let storeMoving: 'very_fast' | 'fast' | 'medium' | 'slow' | 'dead' = 'dead';
-      if (storeAvgMonthly >= 10) storeMoving = 'very_fast';
-      else if (storeAvgMonthly >= 4) storeMoving = 'fast';
-      else if (storeAvgMonthly >= 1) storeMoving = 'medium';
-      else if (storeAvgMonthly > 0) storeMoving = 'slow';
+      const storeSalesQty = salesLookup.get(key) || 0;
+      const storeAvgFromSoh = sDetail ? (sDetail.avgM3 + sDetail.avgM2 + sDetail.avgM1) / 3 : 0;
+      const storeAvgFromSales = storeSalesQty > 0 ? (storeSalesQty / periodDays) * 30 : 0;
+      const storeAvgMonthly = hasSufficientSalesHistory
+        ? (storeSalesQty > 0 || storeAvgFromSoh <= 0 ? storeAvgFromSales : storeAvgFromSoh)
+        : (storeAvgFromSoh > 0 ? storeAvgFromSoh : storeAvgFromSales);
 
       return {
         kodeToko,
         namaToko: storeInfoMap.get(kodeToko) || '',
         soh: sDetail?.soh || 0,
-        salesQty: salesLookup.get(key) || 0,
+        salesQty: storeSalesQty,
         stockValue: sDetail?.value || 0,
-        movingClass: storeMoving,
+        movingClass: classifyMoving(storeAvgMonthly),
       };
     });
 
     const sohEntry = sohMap.get(e.kodeProduk);
-    const avgMonthly = sohEntry
-      ? Math.round(((sohEntry.totalM3 + sohEntry.totalM2 + sohEntry.totalM1) / 3) * 100) / 100
-      : Math.round((e.totalQtySold / periodDays * 30) * 100) / 100;
+    const avgMonthlyFromSoh = sohEntry ? (sohEntry.totalM3 + sohEntry.totalM2 + sohEntry.totalM1) / 3 : 0;
+    const avgMonthlyFromSales = e.totalQtySold > 0 ? (e.totalQtySold / periodDays) * 30 : 0;
+    const resolvedAvgMonthly = hasSufficientSalesHistory
+      ? (e.totalQtySold > 0 || avgMonthlyFromSoh <= 0 ? avgMonthlyFromSales : avgMonthlyFromSoh)
+      : (avgMonthlyFromSoh > 0 ? avgMonthlyFromSoh : avgMonthlyFromSales);
+    const avgMonthly = Math.round(resolvedAvgMonthly * 100) / 100;
 
-    let movingClass: 'very_fast' | 'fast' | 'medium' | 'slow' | 'dead' = 'dead';
-    if (avgMonthly >= 10) movingClass = 'very_fast';
-    else if (avgMonthly >= 4) movingClass = 'fast';
-    else if (avgMonthly >= 1) movingClass = 'medium';
-    else if (avgMonthly > 0) movingClass = 'slow';
+    const totalSoh = storeDetails.reduce((sum, d) => sum + d.soh, 0);
+    const activeStoreCount = storeDetails.filter(d => d.soh > 0 || d.salesQty > 0).length;
 
     return {
       ...e,
       avgDailySales: Math.round((e.totalQtySold / periodDays) * 100) / 100,
       avgMonthlySales: avgMonthly,
-      storeCount: e.stores.size,
+      storeCount: activeStoreCount > 0 ? activeStoreCount : e.stores.size,
+      totalSoh,
       storeDetails,
-      movingClass,
+      movingClass: classifyMoving(avgMonthly),
     };
-  }).sort((a, b) => b.totalRevenue - a.totalRevenue);
+  }).sort((a, b) => b.totalRevenue - a.totalRevenue || b.totalSoh - a.totalSoh);
 }
 
 export function getStoreSummaries(sales: SalesRecord[]): import('./types').StoreSummary[] {

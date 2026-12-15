@@ -14,7 +14,10 @@ import {
   Calendar,
   Store,
   Filter,
-  X
+  X,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -37,12 +40,16 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { PeriodMultiSelect } from '@/components/PeriodMultiSelect';
-import { getSOHDataForPeriods, getSalesDataForPeriods, getSkuSummaries, formatCurrency, getUploadedFiles } from '@/lib/dataStore';
-import type { SkuSummary, UploadedFile } from '@/lib/types';
+import { getSOHDataForPeriods, getSalesDataWithHistory, getSkuSummaries, formatCurrency, getUploadedFiles } from '@/lib/dataStore';
+import { filterByActiveStores } from '@/lib/orderSettings';
+import type { SkuSummary, SalesRecord, SOHRecord } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 export default function MovingStockPage() {
-  const [skuSummaries, setSkuSummaries] = useState<SkuSummary[]>([]);
+  const [rawSales, setRawSales] = useState<SalesRecord[]>([]);
+  const [rawSoh, setRawSoh] = useState<SOHRecord[]>([]);
+  const [salesHistoryPeriods, setSalesHistoryPeriods] = useState<string[]>([]);
+  const [selectedStore, setSelectedStore] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [brandFilter, setBrandFilter] = useState<string>('all');
@@ -68,15 +75,45 @@ export default function MovingStockPage() {
     if (selectedPeriods.length === 0 && availablePeriods.length > 0) return; // Wait for initial period setting
 
     setLoading(true);
-    Promise.all([getSalesDataForPeriods(selectedPeriods), getSOHDataForPeriods(selectedPeriods)]).then(([sales, soh]) => {
-      const summaries = getSkuSummaries(sales, soh);
-      setSkuSummaries(summaries);
+    Promise.all([getSalesDataWithHistory(selectedPeriods, 3), getSOHDataForPeriods(selectedPeriods)]).then(([salesRes, soh]) => {
+      setRawSales(filterByActiveStores(salesRes.sales));
+      setSalesHistoryPeriods(salesRes.usedPeriods);
+      setRawSoh(filterByActiveStores(soh));
       setLoading(false);
     }).catch(err => {
       console.error(err);
       setLoading(false);
     });
   }, [selectedPeriods, availablePeriods.length]);
+
+  const storeOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of rawSoh) {
+      if (r.kodeToko && !map.has(r.kodeToko)) map.set(r.kodeToko, r.namaToko || r.kodeToko);
+    }
+    for (const s of rawSales) {
+      if (s.kodeToko && !map.has(s.kodeToko)) map.set(s.kodeToko, s.namaToko || s.kodeToko);
+    }
+    return Array.from(map.entries())
+      .map(([kodeToko, namaToko]) => ({ kodeToko, namaToko }))
+      .sort((a, b) => a.namaToko.localeCompare(b.namaToko));
+  }, [rawSales, rawSoh]);
+
+  useEffect(() => {
+    if (selectedStore !== 'all' && storeOptions.length > 0 && !storeOptions.some(s => s.kodeToko === selectedStore)) {
+      setSelectedStore('all');
+    }
+  }, [storeOptions, selectedStore]);
+
+  const skuSummaries = useMemo(() => {
+    const scopedSales = selectedStore === 'all'
+      ? rawSales
+      : rawSales.filter(s => s.kodeToko === selectedStore);
+    const scopedSoh = selectedStore === 'all'
+      ? rawSoh
+      : rawSoh.filter(s => s.kodeToko === selectedStore);
+    return getSkuSummaries(scopedSales, scopedSoh);
+  }, [rawSales, rawSoh, selectedStore]);
 
   const months = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -202,6 +239,25 @@ export default function MovingStockPage() {
         description="Klasifikasi SKU berdasarkan tingkat pergerakan bulanan (Industry Standard)" 
       >
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-end w-full sm:w-auto mt-2 sm:mt-0">
+          {storeOptions.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Toko:</span>
+              <Select value={selectedStore} onValueChange={setSelectedStore}>
+                <SelectTrigger className="w-[200px] h-9 bg-background/80">
+                  <Store className="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
+                  <SelectValue placeholder="Semua Toko" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua Toko (Nasional)</SelectItem>
+                  {storeOptions.map(store => (
+                    <SelectItem key={store.kodeToko} value={store.kodeToko}>
+                      {store.namaToko}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           {availablePeriods.length > 0 && (
             <div className="flex items-center gap-2 mr-0 sm:mr-2">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Periode:</span>
@@ -288,7 +344,14 @@ export default function MovingStockPage() {
                 <BarChart3 className="w-5 h-5 text-accent" />
                 Daftar SKU per Kriteria
               </CardTitle>
-              <CardDescription>Pilih tab untuk melihat detail SKU masing-masing kriteria</CardDescription>
+              <CardDescription>
+                Pilih tab untuk melihat detail SKU masing-masing kriteria
+                {salesHistoryPeriods.length > 1 && (
+                  <span className="ml-2 text-xs text-accent font-medium">
+                    • Basis kalkulasi: {salesHistoryPeriods.length} bulan data sales ({[...salesHistoryPeriods].reverse().join(', ')})
+                  </span>
+                )}
+              </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative w-full sm:w-56">
@@ -509,7 +572,95 @@ function MovingTabTrigger({ value, label, count, color }: { value: string; label
   );
 }
 
+type SortKey = 'kodeProduk' | 'brand' | 'storeCount' | 'avgMonthlySales' | 'totalSoh';
+
 function StockTable({ skus, onRowClick }: { skus: SkuSummary[]; onRowClick: (sku: SkuSummary) => void }) {
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [colDetailFilter, setColDetailFilter] = useState('');
+  const [colBrandCatFilter, setColBrandCatFilter] = useState('');
+  const [colStoreFilter, setColStoreFilter] = useState<string>('all');
+  const [colSalesFilter, setColSalesFilter] = useState<string>('all');
+  const [colSohFilter, setColSohFilter] = useState<string>('all');
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      if (sortDir === 'desc') setSortDir('asc');
+      else setSortKey(null);
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'kodeProduk' || key === 'brand' ? 'asc' : 'desc');
+    }
+  };
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortKey !== key) return <ArrowUpDown className="w-3 h-3 opacity-40 group-hover/th:opacity-100 transition-opacity" />;
+    return sortDir === 'asc'
+      ? <ArrowUp className="w-3 h-3 text-accent" />
+      : <ArrowDown className="w-3 h-3 text-accent" />;
+  };
+
+  const hasColumnFilters =
+    colDetailFilter !== '' ||
+    colBrandCatFilter !== '' ||
+    colStoreFilter !== 'all' ||
+    colSalesFilter !== 'all' ||
+    colSohFilter !== 'all';
+
+  const resetColumnFilters = () => {
+    setColDetailFilter('');
+    setColBrandCatFilter('');
+    setColStoreFilter('all');
+    setColSalesFilter('all');
+    setColSohFilter('all');
+  };
+
+  const processedSkus = useMemo(() => {
+    const qDetail = colDetailFilter.trim().toLowerCase();
+    const qBrandCat = colBrandCatFilter.trim().toLowerCase();
+
+    const filtered = skus.filter(s => {
+      if (qDetail && !s.kodeProduk.toLowerCase().includes(qDetail) && !s.namaPanjang.toLowerCase().includes(qDetail)) {
+        return false;
+      }
+      if (qBrandCat && !s.brand.toLowerCase().includes(qBrandCat) && !s.category.toLowerCase().includes(qBrandCat)) {
+        return false;
+      }
+      if (colStoreFilter !== 'all') {
+        if (colStoreFilter === '0' && s.storeCount !== 0) return false;
+        if (colStoreFilter === '1-5' && (s.storeCount < 1 || s.storeCount > 5)) return false;
+        if (colStoreFilter === '6-15' && (s.storeCount < 6 || s.storeCount > 15)) return false;
+        if (colStoreFilter === '>15' && s.storeCount <= 15) return false;
+      }
+      if (colSalesFilter !== 'all') {
+        if (colSalesFilter === '0' && s.avgMonthlySales !== 0) return false;
+        if (colSalesFilter === '0.1-1' && (s.avgMonthlySales <= 0 || s.avgMonthlySales >= 1)) return false;
+        if (colSalesFilter === '1-4' && (s.avgMonthlySales < 1 || s.avgMonthlySales >= 4)) return false;
+        if (colSalesFilter === '4-10' && (s.avgMonthlySales < 4 || s.avgMonthlySales >= 10)) return false;
+        if (colSalesFilter === '>=10' && s.avgMonthlySales < 10) return false;
+      }
+      if (colSohFilter !== 'all') {
+        if (colSohFilter === '0' && s.totalSoh !== 0) return false;
+        if (colSohFilter === '>0' && s.totalSoh <= 0) return false;
+        if (colSohFilter === '>=10' && s.totalSoh < 10) return false;
+        if (colSohFilter === '>=50' && s.totalSoh < 50) return false;
+      }
+      return true;
+    });
+
+    if (!sortKey) return filtered;
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === 'kodeProduk') cmp = a.kodeProduk.localeCompare(b.kodeProduk);
+      else if (sortKey === 'brand') cmp = a.brand.localeCompare(b.brand) || a.category.localeCompare(b.category);
+      else if (sortKey === 'storeCount') cmp = a.storeCount - b.storeCount;
+      else if (sortKey === 'avgMonthlySales') cmp = a.avgMonthlySales - b.avgMonthlySales;
+      else if (sortKey === 'totalSoh') cmp = a.totalSoh - b.totalSoh;
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [skus, sortKey, sortDir, colDetailFilter, colBrandCatFilter, colStoreFilter, colSalesFilter, colSohFilter]);
+
   if (skus.length === 0) {
     return (
       <div className="py-20 text-center flex flex-col items-center gap-3">
@@ -526,15 +677,124 @@ function StockTable({ skus, onRowClick }: { skus: SkuSummary[]; onRowClick: (sku
       <table className="w-full text-left border-collapse">
         <thead>
           <tr className="bg-muted/30 border-b border-border/10">
-            <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Detail Barang</th>
-            <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Brand / Kategori</th>
-            <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-center">Toko Menyediakan</th>
-            <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-right">Avg Monthly Sales</th>
-            <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-right">Total SOH</th>
+            <th className="px-6 pt-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <button type="button" onClick={() => toggleSort('kodeProduk')} className="group/th flex items-center gap-1.5 hover:text-foreground transition-colors">
+                <span>Detail Barang</span>
+                {renderSortIcon('kodeProduk')}
+              </button>
+            </th>
+            <th className="px-6 pt-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <button type="button" onClick={() => toggleSort('brand')} className="group/th flex items-center gap-1.5 hover:text-foreground transition-colors">
+                <span>Brand / Kategori</span>
+                {renderSortIcon('brand')}
+              </button>
+            </th>
+            <th className="px-6 pt-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-center">
+              <button type="button" onClick={() => toggleSort('storeCount')} className="group/th inline-flex items-center justify-center gap-1.5 hover:text-foreground transition-colors">
+                <span>Toko Menyediakan</span>
+                {renderSortIcon('storeCount')}
+              </button>
+            </th>
+            <th className="px-6 pt-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-right">
+              <button type="button" onClick={() => toggleSort('avgMonthlySales')} className="group/th inline-flex items-center justify-end gap-1.5 hover:text-foreground transition-colors ml-auto">
+                <span>Avg Monthly Sales</span>
+                {renderSortIcon('avgMonthlySales')}
+              </button>
+            </th>
+            <th className="px-6 pt-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-right">
+              <button type="button" onClick={() => toggleSort('totalSoh')} className="group/th inline-flex items-center justify-end gap-1.5 hover:text-foreground transition-colors ml-auto">
+                <span>Total SOH</span>
+                {renderSortIcon('totalSoh')}
+              </button>
+            </th>
+          </tr>
+          <tr className="bg-muted/15 border-b border-border/10">
+            <th className="px-6 pb-2.5 pt-1 font-normal">
+              <Input
+                value={colDetailFilter}
+                onChange={(e) => setColDetailFilter(e.target.value)}
+                placeholder="Filter SKU / nama..."
+                className="h-7 text-xs bg-background/70 px-2"
+              />
+            </th>
+            <th className="px-6 pb-2.5 pt-1 font-normal">
+              <Input
+                value={colBrandCatFilter}
+                onChange={(e) => setColBrandCatFilter(e.target.value)}
+                placeholder="Filter brand / kategori..."
+                className="h-7 text-xs bg-background/70 px-2"
+              />
+            </th>
+            <th className="px-6 pb-2.5 pt-1 font-normal">
+              <Select value={colStoreFilter} onValueChange={setColStoreFilter}>
+                <SelectTrigger className="h-7 text-xs bg-background/70 w-[120px] mx-auto">
+                  <SelectValue placeholder="Semua" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua Toko</SelectItem>
+                  <SelectItem value="0">0 toko</SelectItem>
+                  <SelectItem value="1-5">1 - 5 toko</SelectItem>
+                  <SelectItem value="6-15">6 - 15 toko</SelectItem>
+                  <SelectItem value=">15">&gt; 15 toko</SelectItem>
+                </SelectContent>
+              </Select>
+            </th>
+            <th className="px-6 pb-2.5 pt-1 font-normal">
+              <Select value={colSalesFilter} onValueChange={setColSalesFilter}>
+                <SelectTrigger className="h-7 text-xs bg-background/70 w-[125px] ml-auto">
+                  <SelectValue placeholder="Semua" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua Sales</SelectItem>
+                  <SelectItem value=">=10">&ge; 10 / bln</SelectItem>
+                  <SelectItem value="4-10">4 - 9.9 / bln</SelectItem>
+                  <SelectItem value="1-4">1 - 3.9 / bln</SelectItem>
+                  <SelectItem value="0.1-1">0.1 - 0.9 / bln</SelectItem>
+                  <SelectItem value="0">0 / bln</SelectItem>
+                </SelectContent>
+              </Select>
+            </th>
+            <th className="px-6 pb-2.5 pt-1 font-normal">
+              <div className="flex items-center justify-end gap-1.5">
+                <Select value={colSohFilter} onValueChange={setColSohFilter}>
+                  <SelectTrigger className="h-7 text-xs bg-background/70 w-[115px]">
+                    <SelectValue placeholder="Semua" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua SOH</SelectItem>
+                    <SelectItem value=">0">Ada Stok (&gt; 0)</SelectItem>
+                    <SelectItem value="0">Kosong (0)</SelectItem>
+                    <SelectItem value=">=10">&ge; 10 unit</SelectItem>
+                    <SelectItem value=">=50">&ge; 50 unit</SelectItem>
+                  </SelectContent>
+                </Select>
+                {hasColumnFilters && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={resetColumnFilters}
+                    title="Reset filter kolom"
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </Button>
+                )}
+              </div>
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border/10">
-          {skus.map((s, idx) => (
+          {processedSkus.length === 0 ? (
+            <tr>
+              <td colSpan={5} className="px-6 py-12 text-center text-sm text-muted-foreground">
+                Tidak ada SKU yang cocok dengan filter kolom.{' '}
+                <button type="button" onClick={resetColumnFilters} className="text-accent underline ml-1">
+                  Reset filter
+                </button>
+              </td>
+            </tr>
+          ) : processedSkus.map((s) => (
             <tr 
               key={s.kodeProduk} 
               className="hover:bg-muted/20 transition-colors group cursor-pointer"

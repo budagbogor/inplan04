@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Package, TrendingUp, DollarSign, BarChart3, Boxes, Tags, CheckCircle, Warehouse } from 'lucide-react';
 import { StatCard } from '@/components/StatCard';
 import { PageHeader } from '@/components/PageHeader';
-import { getSalesDataForPeriods, getSOHDataForPeriods, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
+import { getSalesDataForPeriods, getSalesDataWithHistory, getSOHDataForPeriods, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
 import { PeriodMultiSelect, formatSelectedPeriodsLabel } from '@/components/PeriodMultiSelect';
 import { filterByActiveStores } from '@/lib/orderSettings';
 import { useNavigate } from 'react-router-dom';
@@ -13,6 +13,7 @@ import { DemandVsStockChart } from '@/components/DemandVsStockChart';
 
 export default function DashboardPage() {
   const [sales, setSales] = useState<SalesRecord[]>([]);
+  const [rollingSales, setRollingSales] = useState<SalesRecord[]>([]);
   const [soh, setSoh] = useState<SOHRecord[]>([]);
   const [selectedStore, setSelectedStore] = useState<string>('all');
   const [loading, setLoading] = useState(true);
@@ -37,14 +38,19 @@ export default function DashboardPage() {
     if (selectedPeriods.length === 0 && availablePeriods.length > 0) return; // Wait for initial period setting
     
     setLoading(true);
-    Promise.all([getSalesDataForPeriods(selectedPeriods), getSOHDataForPeriods(selectedPeriods)]).then(([s, h]) => {
-      setSales(filterByActiveStores(s)); 
-      setSoh(filterByActiveStores(h)); 
+    Promise.all([
+      getSalesDataForPeriods(selectedPeriods),
+      getSalesDataWithHistory(selectedPeriods, 3),
+      getSOHDataForPeriods(selectedPeriods),
+    ]).then(([s, rollingRes, h]) => {
+      setSales(filterByActiveStores(s));
+      setRollingSales(filterByActiveStores(rollingRes.sales));
+      setSoh(filterByActiveStores(h));
       setLoading(false);
     });
   }, [selectedPeriods, availablePeriods.length]);
 
-  const skuSummaries = useMemo(() => getSkuSummaries(sales, soh), [sales, soh]);
+  const skuSummaries = useMemo(() => getSkuSummaries(rollingSales, soh), [rollingSales, soh]);
 
   const totalRevenue = sales.reduce((sum, s) => sum + s.subtotal, 0);
   const totalItems = sales.reduce((sum, s) => sum + s.qty, 0);
