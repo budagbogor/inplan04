@@ -12,13 +12,23 @@ import {
   Box,
   BarChart3,
   Calendar,
-  Store
+  Store,
+  Filter,
+  X
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Dialog,
   DialogContent,
@@ -35,6 +45,8 @@ export default function MovingStockPage() {
   const [skuSummaries, setSkuSummaries] = useState<SkuSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [brandFilter, setBrandFilter] = useState<string>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [selectedSku, setSelectedSku] = useState<SkuSummary | null>(null);
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
   const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
@@ -71,12 +83,42 @@ export default function MovingStockPage() {
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
   ];
 
+  const brands = useMemo(() => {
+    const source = categoryFilter === 'all'
+      ? skuSummaries
+      : skuSummaries.filter(s => s.category === categoryFilter);
+    return Array.from(new Set(source.map(s => s.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  }, [skuSummaries, categoryFilter]);
+
+  const categories = useMemo(() => {
+    const source = brandFilter === 'all'
+      ? skuSummaries
+      : skuSummaries.filter(s => s.brand === brandFilter);
+    return Array.from(new Set(source.map(s => s.category).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  }, [skuSummaries, brandFilter]);
+
   const filteredData = useMemo(() => {
-    return skuSummaries.filter(s => 
-      s.kodeProduk.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.namaPanjang.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-  }, [skuSummaries, searchTerm]);
+    const q = searchTerm.trim().toLowerCase();
+    return skuSummaries.filter(s => {
+      if (brandFilter !== 'all' && s.brand !== brandFilter) return false;
+      if (categoryFilter !== 'all' && s.category !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        s.kodeProduk.toLowerCase().includes(q) ||
+        s.namaPanjang.toLowerCase().includes(q) ||
+        s.brand.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q)
+      );
+    });
+  }, [skuSummaries, searchTerm, brandFilter, categoryFilter]);
+
+  const filteredCounts = useMemo(() => ({
+    very_fast: filteredData.filter(s => s.movingClass === 'very_fast').length,
+    fast: filteredData.filter(s => s.movingClass === 'fast').length,
+    medium: filteredData.filter(s => s.movingClass === 'medium').length,
+    slow: filteredData.filter(s => s.movingClass === 'slow').length,
+    dead: filteredData.filter(s => s.movingClass === 'dead').length,
+  }), [filteredData]);
 
   const stats = useMemo(() => {
     const total = skuSummaries.length;
@@ -240,7 +282,7 @@ export default function MovingStockPage() {
       {/* Main Content */}
       <Card className="border-border/40 shadow-xl glass-morphism overflow-hidden">
         <CardHeader className="pb-0 border-b border-border/10 bg-muted/30">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 py-2">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 py-2">
             <div>
               <CardTitle className="text-xl font-bold flex items-center gap-2">
                 <BarChart3 className="w-5 h-5 text-accent" />
@@ -248,17 +290,67 @@ export default function MovingStockPage() {
               </CardTitle>
               <CardDescription>Pilih tab untuk melihat detail SKU masing-masing kriteria</CardDescription>
             </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative w-full sm:w-56">
+                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Input
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Cari SKU / nama..."
+                  className="pl-9 h-9 bg-background/60"
+                />
+              </div>
+              <Select value={brandFilter} onValueChange={setBrandFilter}>
+                <SelectTrigger className="w-[165px] h-9 bg-background/60">
+                  <Filter className="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
+                  <SelectValue placeholder="Semua Brand" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua Brand</SelectItem>
+                  {brands.map(brand => (
+                    <SelectItem key={brand} value={brand}>{brand}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                <SelectTrigger className="w-[175px] h-9 bg-background/60">
+                  <Filter className="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
+                  <SelectValue placeholder="Semua Kategori" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua Kategori</SelectItem>
+                  {categories.map(category => (
+                    <SelectItem key={category} value={category}>{category}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {(brandFilter !== 'all' || categoryFilter !== 'all' || searchTerm !== '') && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 px-2.5 text-muted-foreground hover:text-foreground"
+                  onClick={() => {
+                    setBrandFilter('all');
+                    setCategoryFilter('all');
+                    setSearchTerm('');
+                  }}
+                >
+                  <X className="w-3.5 h-3.5 mr-1" />
+                  Reset
+                </Button>
+              )}
+            </div>
           </div>
         </CardHeader>
         <CardContent className="p-0">
           <Tabs defaultValue="very_fast" className="w-full">
             <div className="px-6 py-2 bg-muted/10 border-b border-border/10">
               <TabsList className="bg-transparent gap-2 h-auto p-0 border-none">
-                <MovingTabTrigger value="very_fast" label="Very Fast" count={stats.veryFast} color="text-blue-500" />
-                <MovingTabTrigger value="fast" label="Fast" count={stats.fast} color="text-green-500" />
-                <MovingTabTrigger value="medium" label="Medium" count={stats.medium} color="text-yellow-500" />
-                <MovingTabTrigger value="slow" label="Slow" count={stats.slow} color="text-orange-500" />
-                <MovingTabTrigger value="dead" label="Dead Stock" count={stats.dead} color="text-red-500" />
+                <MovingTabTrigger value="very_fast" label="Very Fast" count={filteredCounts.very_fast} color="text-blue-500" />
+                <MovingTabTrigger value="fast" label="Fast" count={filteredCounts.fast} color="text-green-500" />
+                <MovingTabTrigger value="medium" label="Medium" count={filteredCounts.medium} color="text-yellow-500" />
+                <MovingTabTrigger value="slow" label="Slow" count={filteredCounts.slow} color="text-orange-500" />
+                <MovingTabTrigger value="dead" label="Dead Stock" count={filteredCounts.dead} color="text-red-500" />
               </TabsList>
             </div>
 
