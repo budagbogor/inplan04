@@ -6,9 +6,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { toast } from 'sonner';
-import { getOrderSettings, saveOrderSettings, DEFAULT_ORDER_SETTINGS, syncSettingsWithData } from '@/lib/orderSettings';
+import { getOrderSettings, saveOrderSettings, DEFAULT_ORDER_SETTINGS, syncSettingsWithData, SPECIAL_BRAND_GROUPS, normalizeBrandName } from '@/lib/orderSettings';
 import { getSOHData, invalidateCache } from '@/lib/dataStore';
 import type { OrderSettings, SupplierLeadTime, SOHRecord } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -576,6 +577,43 @@ export default function SettingsPage() {
             </div>
           </FilterSection>
 
+          {/* Golongan Part Khusus: AFTER MARKET & OEM */}
+          <div className="rounded-xl border bg-muted/20 p-4 space-y-3">
+            <div>
+              <h4 className="text-xs font-semibold text-foreground">Golongan Part Khusus (After Market & OEM)</h4>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Aktifkan atau nonaktifkan tampilan part <strong>AFTER MARKET</strong> dan <strong>OEM</strong> di Dashboard, Moving Stock, Analisa, dan Perhitungan Order. Data keduanya tetap dapat diakses melalui menu khusus <strong>After Market & OEM</strong>.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {SPECIAL_BRAND_GROUPS.map((group) => {
+                const isEnabled = !(settings.excludedBrands || []).some(b => normalizeBrandName(b) === group);
+                return (
+                  <div key={group} className="flex items-center justify-between p-3 rounded-lg border bg-background/80">
+                    <div>
+                      <div className="text-xs font-semibold">{group}</div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {isEnabled ? 'Aktif di tampilan data aplikasi' : 'Nonaktif di tampilan aplikasi umum'}
+                      </div>
+                    </div>
+                    <Switch
+                      checked={isEnabled}
+                      onCheckedChange={(checked) => {
+                        setSettings(prev => {
+                          const remaining = (prev.excludedBrands || []).filter(b => normalizeBrandName(b) !== group);
+                          return {
+                            ...prev,
+                            excludedBrands: checked ? remaining : [...remaining, group],
+                          };
+                        });
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Brand */}
           <FilterSection
             title="Brand Aktif"
@@ -591,7 +629,7 @@ export default function SettingsPage() {
               {allBrands
                 .filter(b => !brandSearch || b.toLowerCase().includes(brandSearch.toLowerCase()))
                 .map(brand => {
-                  const isActive = !(settings.excludedBrands || []).includes(brand);
+                  const isActive = !(settings.excludedBrands || []).some(b => normalizeBrandName(b) === normalizeBrandName(brand));
                   return (
                     <label key={brand} className="flex items-center gap-3 px-3 py-2 hover:bg-muted/30 transition-colors cursor-pointer">
                       <Checkbox
@@ -600,7 +638,7 @@ export default function SettingsPage() {
                           setSettings(prev => ({
                             ...prev,
                             excludedBrands: checked
-                              ? (prev.excludedBrands || []).filter(k => k !== brand)
+                              ? (prev.excludedBrands || []).filter(k => normalizeBrandName(k) !== normalizeBrandName(brand))
                               : [...(prev.excludedBrands || []), brand],
                           }));
                         }}

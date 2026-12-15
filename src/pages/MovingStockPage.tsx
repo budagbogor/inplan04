@@ -39,6 +39,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { PeriodMultiSelect } from '@/components/PeriodMultiSelect';
+import { ExcelColumnFilter } from '@/components/ExcelColumnFilter';
 import { getSOHDataForPeriods, getSalesDataWithHistory, getSkuSummaries, formatCurrency, getUploadedFiles } from '@/lib/dataStore';
 import { filterByActiveStores } from '@/lib/orderSettings';
 import type { SkuSummary, SalesRecord, SOHRecord } from '@/lib/types';
@@ -53,6 +54,13 @@ export default function MovingStockPage() {
   const [activeTab, setActiveTab] = useState<'very_fast' | 'fast' | 'medium' | 'slow' | 'dead'>('very_fast');
   const [selectedClassModal, setSelectedClassModal] = useState<'very_fast' | 'fast' | 'medium' | 'slow' | 'dead' | null>(null);
   const [modalSearch, setModalSearch] = useState('');
+  const [modalSkuFilter, setModalSkuFilter] = useState<string[] | null>(null);
+  const [modalBrandFilter, setModalBrandFilter] = useState<string[] | null>(null);
+  const [modalCategoryFilter, setModalCategoryFilter] = useState<string[] | null>(null);
+  const [modalTagFilter, setModalTagFilter] = useState<string[] | null>(null);
+  const [modalStoreFilter, setModalStoreFilter] = useState<string[] | null>(null);
+  const [modalSortKey, setModalSortKey] = useState<'kodeProduk' | 'brand' | 'avgMonthlySales' | 'totalSoh' | 'stockValue' | null>(null);
+  const [modalSortDir, setModalSortDir] = useState<'asc' | 'desc' | null>(null);
   const [selectedSku, setSelectedSku] = useState<SkuSummary | null>(null);
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
   const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
@@ -251,7 +259,13 @@ export default function MovingStockPage() {
           description="> 10 unit / bln"
           variant="very_fast"
           isActive={activeTab === 'very_fast'}
-          onClick={() => { setActiveTab('very_fast'); setModalSearch(''); setSelectedClassModal('very_fast'); }}
+          onClick={() => {
+            setActiveTab('very_fast');
+            setModalSearch('');
+            setModalSkuFilter(null); setModalBrandFilter(null); setModalCategoryFilter(null); setModalTagFilter(null); setModalStoreFilter(null);
+            setModalSortKey(null); setModalSortDir(null);
+            setSelectedClassModal('very_fast');
+          }}
         />
         <StatCard 
           title="Fast Moving" 
@@ -264,7 +278,13 @@ export default function MovingStockPage() {
           description="4 - 10 unit / bln"
           variant="fast"
           isActive={activeTab === 'fast'}
-          onClick={() => { setActiveTab('fast'); setModalSearch(''); setSelectedClassModal('fast'); }}
+          onClick={() => {
+            setActiveTab('fast');
+            setModalSearch('');
+            setModalSkuFilter(null); setModalBrandFilter(null); setModalCategoryFilter(null); setModalTagFilter(null); setModalStoreFilter(null);
+            setModalSortKey(null); setModalSortDir(null);
+            setSelectedClassModal('fast');
+          }}
         />
         <StatCard 
           title="Medium" 
@@ -277,7 +297,13 @@ export default function MovingStockPage() {
           description="1 - 4 unit / bln"
           variant="medium"
           isActive={activeTab === 'medium'}
-          onClick={() => { setActiveTab('medium'); setModalSearch(''); setSelectedClassModal('medium'); }}
+          onClick={() => {
+            setActiveTab('medium');
+            setModalSearch('');
+            setModalSkuFilter(null); setModalBrandFilter(null); setModalCategoryFilter(null); setModalTagFilter(null); setModalStoreFilter(null);
+            setModalSortKey(null); setModalSortDir(null);
+            setSelectedClassModal('medium');
+          }}
         />
         <StatCard 
           title="Slow Moving" 
@@ -290,7 +316,13 @@ export default function MovingStockPage() {
           description="0.1 - 1 unit / bln"
           variant="slow"
           isActive={activeTab === 'slow'}
-          onClick={() => { setActiveTab('slow'); setModalSearch(''); setSelectedClassModal('slow'); }}
+          onClick={() => {
+            setActiveTab('slow');
+            setModalSearch('');
+            setModalSkuFilter(null); setModalBrandFilter(null); setModalCategoryFilter(null); setModalTagFilter(null); setModalStoreFilter(null);
+            setModalSortKey(null); setModalSortDir(null);
+            setSelectedClassModal('slow');
+          }}
         />
         <StatCard 
           title="Dead Stock" 
@@ -303,7 +335,13 @@ export default function MovingStockPage() {
           description="0 sales / bln"
           variant="dead"
           isActive={activeTab === 'dead'}
-          onClick={() => { setActiveTab('dead'); setModalSearch(''); setSelectedClassModal('dead'); }}
+          onClick={() => {
+            setActiveTab('dead');
+            setModalSearch('');
+            setModalSkuFilter(null); setModalBrandFilter(null); setModalCategoryFilter(null); setModalTagFilter(null); setModalStoreFilter(null);
+            setModalSortKey(null); setModalSortDir(null);
+            setSelectedClassModal('dead');
+          }}
         />
       </motion.div>
 
@@ -369,28 +407,126 @@ export default function MovingStockPage() {
             const classSkus = selectedClassModal
               ? skuSummaries.filter(s => s.movingClass === selectedClassModal)
               : [];
+
+            const skuOptions = classSkus
+              .map(s => ({ value: s.kodeProduk, label: s.kodeProduk, sublabel: s.namaPanjang }))
+              .sort((a, b) => a.label.localeCompare(b.label));
+
+            const brandOptions = Array.from(new Set(classSkus.map(s => s.brand || '-')))
+              .sort((a, b) => a.localeCompare(b))
+              .map(b => ({ value: b, label: b }));
+
+            const categoryOptions = Array.from(new Set(classSkus.map(s => s.category || '-')))
+              .sort((a, b) => a.localeCompare(b))
+              .map(c => ({ value: c, label: c }));
+
+            const tagOptions = Array.from(new Set(classSkus.map(s => s.tagProduk || '-')))
+              .sort((a, b) => a.localeCompare(b))
+              .map(t => ({ value: t, label: t === '-' ? 'Tanpa Tag' : `Tag ${t}` }));
+
+            const storeMapModal = new Map<string, string>();
+            for (const sku of classSkus) {
+              for (const d of sku.storeDetails) {
+                if ((d.soh > 0 || d.salesQty > 0) && !storeMapModal.has(d.kodeToko)) {
+                  storeMapModal.set(d.kodeToko, d.namaToko || d.kodeToko);
+                }
+              }
+            }
+            const storeFilterOptions = Array.from(storeMapModal.entries())
+              .map(([kodeToko, namaToko]) => ({ value: kodeToko, label: namaToko, sublabel: kodeToko }))
+              .sort((a, b) => a.label.localeCompare(b.label));
+
             const q = modalSearch.trim().toLowerCase();
-            const filteredModalSkus = q
-              ? classSkus.filter(s =>
-                  s.kodeProduk.toLowerCase().includes(q) ||
-                  s.namaPanjang.toLowerCase().includes(q) ||
-                  s.brand.toLowerCase().includes(q) ||
-                  s.category.toLowerCase().includes(q) ||
-                  s.storeDetails.some(d => (d.soh > 0 || d.salesQty > 0) && (d.namaToko.toLowerCase().includes(q) || d.kodeToko.toLowerCase().includes(q)))
-                )
-              : classSkus;
+            const filtered = classSkus.filter(s => {
+              if (modalSkuFilter && !modalSkuFilter.includes(s.kodeProduk)) return false;
+              if (modalBrandFilter && !modalBrandFilter.includes(s.brand || '-')) return false;
+              if (modalCategoryFilter && !modalCategoryFilter.includes(s.category || '-')) return false;
+              if (modalTagFilter && !modalTagFilter.includes(s.tagProduk || '-')) return false;
+              if (modalStoreFilter) {
+                const hasMatchStore = s.storeDetails.some(
+                  d => (d.soh > 0 || d.salesQty > 0) && modalStoreFilter.includes(d.kodeToko)
+                );
+                if (!hasMatchStore) return false;
+              }
+              if (!q) return true;
+              return (
+                s.kodeProduk.toLowerCase().includes(q) ||
+                s.namaPanjang.toLowerCase().includes(q) ||
+                s.brand.toLowerCase().includes(q) ||
+                s.category.toLowerCase().includes(q) ||
+                s.storeDetails.some(d => (d.soh > 0 || d.salesQty > 0) && (d.namaToko.toLowerCase().includes(q) || d.kodeToko.toLowerCase().includes(q)))
+              );
+            });
+
+            const filteredModalSkus = modalSortKey && modalSortDir
+              ? [...filtered].sort((a, b) => {
+                  let cmp = 0;
+                  if (modalSortKey === 'kodeProduk') cmp = a.kodeProduk.localeCompare(b.kodeProduk);
+                  else if (modalSortKey === 'brand') cmp = (a.brand || '').localeCompare(b.brand || '') || (a.category || '').localeCompare(b.category || '');
+                  else if (modalSortKey === 'avgMonthlySales') cmp = a.avgMonthlySales - b.avgMonthlySales;
+                  else if (modalSortKey === 'totalSoh') cmp = a.totalSoh - b.totalSoh;
+                  else if (modalSortKey === 'stockValue') {
+                    const valA = a.storeDetails.reduce((acc, d) => acc + d.stockValue, 0);
+                    const valB = b.storeDetails.reduce((acc, d) => acc + d.stockValue, 0);
+                    cmp = valA - valB;
+                  }
+                  return modalSortDir === 'asc' ? cmp : -cmp;
+                })
+              : filtered;
+
+            const hasAnyModalFilter =
+              modalSearch !== '' ||
+              modalSkuFilter !== null ||
+              modalBrandFilter !== null ||
+              modalCategoryFilter !== null ||
+              modalTagFilter !== null ||
+              modalStoreFilter !== null ||
+              modalSortKey !== null;
+
+            const handleModalSort = (key: 'kodeProduk' | 'brand' | 'avgMonthlySales' | 'totalSoh' | 'stockValue', dir: 'asc' | 'desc' | null) => {
+              if (!dir) {
+                setModalSortKey(null);
+                setModalSortDir(null);
+              } else {
+                setModalSortKey(key);
+                setModalSortDir(dir);
+              }
+            };
 
             return (
               <>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2">
-                  <div className="relative w-full sm:w-80">
-                    <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <Input
-                      value={modalSearch}
-                      onChange={(e) => setModalSearch(e.target.value)}
-                      placeholder="Cari SKU, nama part, brand, atau nama toko..."
-                      className="pl-9 h-9"
-                    />
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="relative w-full sm:w-80">
+                      <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Input
+                        value={modalSearch}
+                        onChange={(e) => setModalSearch(e.target.value)}
+                        placeholder="Cari SKU, nama part, brand, atau nama toko..."
+                        className="pl-9 h-9"
+                      />
+                    </div>
+                    {hasAnyModalFilter && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-9 px-2.5 text-muted-foreground hover:text-foreground"
+                        onClick={() => {
+                          setModalSearch('');
+                          setModalSkuFilter(null);
+                          setModalBrandFilter(null);
+                          setModalCategoryFilter(null);
+                          setModalTagFilter(null);
+                          setModalStoreFilter(null);
+                          setModalSortKey(null);
+                          setModalSortDir(null);
+                        }}
+                      >
+                        <X className="w-3.5 h-3.5 mr-1" />
+                        Reset Filter
+                      </Button>
+                    )}
                   </div>
                   <div className="text-xs text-muted-foreground font-medium">
                     Menampilkan <span className="font-bold text-foreground">{filteredModalSkus.length}</span> dari {classSkus.length} SKU
@@ -401,12 +537,81 @@ export default function MovingStockPage() {
                   <table className="w-full text-xs sm:text-sm text-left border-collapse">
                     <thead className="sticky top-0 bg-muted z-10">
                       <tr className="text-muted-foreground border-b uppercase tracking-wider text-[10px] font-bold">
-                        <th className="px-4 py-3 min-w-[240px]">Part / SKU</th>
-                        <th className="px-4 py-3">Brand / Kategori</th>
-                        <th className="px-4 py-3 text-right">Avg Sales/Bln</th>
-                        <th className="px-4 py-3 text-right">Total SOH</th>
-                        <th className="px-4 py-3 text-right">Nilai Stok</th>
-                        <th className="px-4 py-3 min-w-[280px]">Lokasi Toko (SOH / Sales)</th>
+                        <th className="px-4 py-3 min-w-[240px]">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <ExcelColumnFilter
+                              title="Part / SKU"
+                              options={skuOptions}
+                              selectedValues={modalSkuFilter}
+                              onChange={setModalSkuFilter}
+                              sortDir={modalSortKey === 'kodeProduk' ? modalSortDir : null}
+                              onSort={(dir) => handleModalSort('kodeProduk', dir)}
+                            />
+                            <ExcelColumnFilter
+                              title="Tag"
+                              options={tagOptions}
+                              selectedValues={modalTagFilter}
+                              onChange={setModalTagFilter}
+                            />
+                          </div>
+                        </th>
+                        <th className="px-4 py-3">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <ExcelColumnFilter
+                              title="Brand"
+                              options={brandOptions}
+                              selectedValues={modalBrandFilter}
+                              onChange={setModalBrandFilter}
+                              sortDir={modalSortKey === 'brand' ? modalSortDir : null}
+                              onSort={(dir) => handleModalSort('brand', dir)}
+                            />
+                            <ExcelColumnFilter
+                              title="Kategori"
+                              options={categoryOptions}
+                              selectedValues={modalCategoryFilter}
+                              onChange={setModalCategoryFilter}
+                            />
+                          </div>
+                        </th>
+                        <th className="px-4 py-3 text-right">
+                          <ExcelColumnFilter
+                            title="Avg Sales/Bln"
+                            align="end"
+                            numericSort
+                            sortDir={modalSortKey === 'avgMonthlySales' ? modalSortDir : null}
+                            onSort={(dir) => handleModalSort('avgMonthlySales', dir)}
+                            className="ml-auto"
+                          />
+                        </th>
+                        <th className="px-4 py-3 text-right">
+                          <ExcelColumnFilter
+                            title="Total SOH"
+                            align="end"
+                            numericSort
+                            sortDir={modalSortKey === 'totalSoh' ? modalSortDir : null}
+                            onSort={(dir) => handleModalSort('totalSoh', dir)}
+                            className="ml-auto"
+                          />
+                        </th>
+                        <th className="px-4 py-3 text-right">
+                          <ExcelColumnFilter
+                            title="Nilai Stok"
+                            align="end"
+                            numericSort
+                            sortDir={modalSortKey === 'stockValue' ? modalSortDir : null}
+                            onSort={(dir) => handleModalSort('stockValue', dir)}
+                            className="ml-auto"
+                          />
+                        </th>
+                        <th className="px-4 py-3 min-w-[280px]">
+                          <ExcelColumnFilter
+                            title="Lokasi Toko (SOH / Sales)"
+                            options={storeFilterOptions}
+                            selectedValues={modalStoreFilter}
+                            onChange={setModalStoreFilter}
+                            align="end"
+                          />
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">

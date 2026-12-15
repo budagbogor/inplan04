@@ -32,8 +32,43 @@ export const DEFAULT_ORDER_SETTINGS: OrderSettings = {
   skuMoqs: {},
 };
 
-/** Filter records based on excluded stores, suppliers, and categories in settings */
-export function filterByActiveStores<T extends { kodeToko: string }>(records: T[], settings?: OrderSettings): T[] {
+export const SPECIAL_BRAND_GROUPS = ['AFTER MARKET', 'OEM'] as const;
+export type SpecialBrandGroup = (typeof SPECIAL_BRAND_GROUPS)[number];
+
+export function normalizeBrandName(brand: string): string {
+  return brand.trim().toUpperCase();
+}
+
+export function isSpecialBrand(brand: string): boolean {
+  const norm = normalizeBrandName(brand);
+  return norm === 'AFTER MARKET' || norm === 'OEM';
+}
+
+export function isBrandGroupEnabled(group: SpecialBrandGroup, settings?: OrderSettings): boolean {
+  const s = settings ?? getOrderSettings();
+  const excluded = new Set((s.excludedBrands || []).map(normalizeBrandName));
+  return !excluded.has(group);
+}
+
+export function setBrandGroupEnabled(group: SpecialBrandGroup, enabled: boolean): OrderSettings {
+  const current = getOrderSettings();
+  const currentExcluded = (current.excludedBrands || []).filter(
+    (b) => normalizeBrandName(b) !== group
+  );
+  const next: OrderSettings = {
+    ...current,
+    excludedBrands: enabled ? currentExcluded : [...currentExcluded, group],
+  };
+  saveOrderSettings(next);
+  return next;
+}
+
+/** Filter records based on excluded stores, suppliers, categories, and brands in settings */
+export function filterByActiveStores<T extends { kodeToko: string }>(
+  records: T[],
+  settings?: OrderSettings,
+  options?: { ignoreBrands?: string[] }
+): T[] {
   const s = settings ?? getOrderSettings();
   let filtered = records;
 
@@ -61,12 +96,19 @@ export function filterByActiveStores<T extends { kodeToko: string }>(records: T[
   }
 
   if (s.excludedBrands && s.excludedBrands.length > 0) {
-    const excluded = new Set(s.excludedBrands);
-    filtered = filtered.filter(r => {
-      const brand = (r as Record<string, unknown>).brand;
-      if (typeof brand !== 'string') return true;
-      return !excluded.has(brand);
-    });
+    const ignored = new Set((options?.ignoreBrands || []).map(normalizeBrandName));
+    const excluded = new Set(
+      s.excludedBrands
+        .map(normalizeBrandName)
+        .filter(b => !ignored.has(b))
+    );
+    if (excluded.size > 0) {
+      filtered = filtered.filter(r => {
+        const brand = (r as Record<string, unknown>).brand;
+        if (typeof brand !== 'string') return true;
+        return !excluded.has(normalizeBrandName(brand));
+      });
+    }
   }
 
   return filtered;

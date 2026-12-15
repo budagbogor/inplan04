@@ -19,6 +19,7 @@ import NotFound from "./pages/NotFound";
 import LoginPage from "./pages/LoginPage";
 import UserManagementPage from "./pages/UserManagementPage";
 import ProductSearchPage from "./pages/ProductSearchPage";
+import AfterMarketOemPage from "./pages/AfterMarketOemPage";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { AIAssistant } from "./components/AIAssistant";
 
@@ -78,6 +79,7 @@ const App = () => (
               <Route path="/moving-stock" element={<MovingStockPage />} />
               <Route path="/historical" element={<HistoricalPage />} />
               <Route path="/product-search" element={<ProductSearchPage />} />
+              <Route path="/aftermarket-oem" element={<AfterMarketOemPage />} />
               <Route path="/upload" element={<UploadPage />} />
               <Route path="/average-demand" element={<AverageDemandPage />} />
               <Route path="/inventory" element={<InventoryPage />} />

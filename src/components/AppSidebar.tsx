@@ -20,7 +20,8 @@ import {
   LogOut,
   User as UserIcon,
   Users,
-  PackageSearch
+  PackageSearch,
+  Wrench
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -41,6 +42,7 @@ const navSections = [
       { to: '/moving-stock', label: 'Moving Stock', icon: BarChart3 },
       { to: '/historical', label: 'Tren Historis', icon: History },
       { to: '/product-search', label: 'Search Produk', icon: PackageSearch },
+      { to: '/aftermarket-oem', label: 'After Market & OEM', icon: Wrench },
       { to: '/average-demand', label: 'Avg Demand', icon: TrendingUp },
     ],
   },
