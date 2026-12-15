@@ -13,7 +13,6 @@ import {
   BarChart3,
   Calendar,
   Store,
-  Filter,
   X,
   ArrowUpDown,
   ArrowUp,
@@ -51,9 +50,9 @@ export default function MovingStockPage() {
   const [salesHistoryPeriods, setSalesHistoryPeriods] = useState<string[]>([]);
   const [selectedStore, setSelectedStore] = useState<string>('all');
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [brandFilter, setBrandFilter] = useState<string>('all');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<'very_fast' | 'fast' | 'medium' | 'slow' | 'dead'>('very_fast');
+  const [selectedClassModal, setSelectedClassModal] = useState<'very_fast' | 'fast' | 'medium' | 'slow' | 'dead' | null>(null);
+  const [modalSearch, setModalSearch] = useState('');
   const [selectedSku, setSelectedSku] = useState<SkuSummary | null>(null);
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
   const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
@@ -119,43 +118,6 @@ export default function MovingStockPage() {
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
   ];
-
-  const brands = useMemo(() => {
-    const source = categoryFilter === 'all'
-      ? skuSummaries
-      : skuSummaries.filter(s => s.category === categoryFilter);
-    return Array.from(new Set(source.map(s => s.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-  }, [skuSummaries, categoryFilter]);
-
-  const categories = useMemo(() => {
-    const source = brandFilter === 'all'
-      ? skuSummaries
-      : skuSummaries.filter(s => s.brand === brandFilter);
-    return Array.from(new Set(source.map(s => s.category).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-  }, [skuSummaries, brandFilter]);
-
-  const filteredData = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    return skuSummaries.filter(s => {
-      if (brandFilter !== 'all' && s.brand !== brandFilter) return false;
-      if (categoryFilter !== 'all' && s.category !== categoryFilter) return false;
-      if (!q) return true;
-      return (
-        s.kodeProduk.toLowerCase().includes(q) ||
-        s.namaPanjang.toLowerCase().includes(q) ||
-        s.brand.toLowerCase().includes(q) ||
-        s.category.toLowerCase().includes(q)
-      );
-    });
-  }, [skuSummaries, searchTerm, brandFilter, categoryFilter]);
-
-  const filteredCounts = useMemo(() => ({
-    very_fast: filteredData.filter(s => s.movingClass === 'very_fast').length,
-    fast: filteredData.filter(s => s.movingClass === 'fast').length,
-    medium: filteredData.filter(s => s.movingClass === 'medium').length,
-    slow: filteredData.filter(s => s.movingClass === 'slow').length,
-    dead: filteredData.filter(s => s.movingClass === 'dead').length,
-  }), [filteredData]);
 
   const stats = useMemo(() => {
     const total = skuSummaries.length;
@@ -288,6 +250,8 @@ export default function MovingStockPage() {
           color="bg-blue-500" 
           description="> 10 unit / bln"
           variant="very_fast"
+          isActive={activeTab === 'very_fast'}
+          onClick={() => { setActiveTab('very_fast'); setModalSearch(''); setSelectedClassModal('very_fast'); }}
         />
         <StatCard 
           title="Fast Moving" 
@@ -299,6 +263,8 @@ export default function MovingStockPage() {
           color="bg-green-500" 
           description="4 - 10 unit / bln"
           variant="fast"
+          isActive={activeTab === 'fast'}
+          onClick={() => { setActiveTab('fast'); setModalSearch(''); setSelectedClassModal('fast'); }}
         />
         <StatCard 
           title="Medium" 
@@ -310,6 +276,8 @@ export default function MovingStockPage() {
           color="bg-yellow-500" 
           description="1 - 4 unit / bln"
           variant="medium"
+          isActive={activeTab === 'medium'}
+          onClick={() => { setActiveTab('medium'); setModalSearch(''); setSelectedClassModal('medium'); }}
         />
         <StatCard 
           title="Slow Moving" 
@@ -321,6 +289,8 @@ export default function MovingStockPage() {
           color="bg-orange-500" 
           description="0.1 - 1 unit / bln"
           variant="slow"
+          isActive={activeTab === 'slow'}
+          onClick={() => { setActiveTab('slow'); setModalSearch(''); setSelectedClassModal('slow'); }}
         />
         <StatCard 
           title="Dead Stock" 
@@ -332,6 +302,8 @@ export default function MovingStockPage() {
           color="bg-red-500" 
           description="0 sales / bln"
           variant="dead"
+          isActive={activeTab === 'dead'}
+          onClick={() => { setActiveTab('dead'); setModalSearch(''); setSelectedClassModal('dead'); }}
         />
       </motion.div>
 
@@ -353,74 +325,24 @@ export default function MovingStockPage() {
                 )}
               </CardDescription>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative w-full sm:w-56">
-                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <Input
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Cari SKU / nama..."
-                  className="pl-9 h-9 bg-background/60"
-                />
-              </div>
-              <Select value={brandFilter} onValueChange={setBrandFilter}>
-                <SelectTrigger className="w-[165px] h-9 bg-background/60">
-                  <Filter className="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
-                  <SelectValue placeholder="Semua Brand" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua Brand</SelectItem>
-                  {brands.map(brand => (
-                    <SelectItem key={brand} value={brand}>{brand}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger className="w-[175px] h-9 bg-background/60">
-                  <Filter className="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
-                  <SelectValue placeholder="Semua Kategori" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua Kategori</SelectItem>
-                  {categories.map(category => (
-                    <SelectItem key={category} value={category}>{category}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {(brandFilter !== 'all' || categoryFilter !== 'all' || searchTerm !== '') && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-9 px-2.5 text-muted-foreground hover:text-foreground"
-                  onClick={() => {
-                    setBrandFilter('all');
-                    setCategoryFilter('all');
-                    setSearchTerm('');
-                  }}
-                >
-                  <X className="w-3.5 h-3.5 mr-1" />
-                  Reset
-                </Button>
-              )}
-            </div>
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          <Tabs defaultValue="very_fast" className="w-full">
+          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'very_fast' | 'fast' | 'medium' | 'slow' | 'dead')} className="w-full">
             <div className="px-6 py-2 bg-muted/10 border-b border-border/10">
               <TabsList className="bg-transparent gap-2 h-auto p-0 border-none">
-                <MovingTabTrigger value="very_fast" label="Very Fast" count={filteredCounts.very_fast} color="text-blue-500" />
-                <MovingTabTrigger value="fast" label="Fast" count={filteredCounts.fast} color="text-green-500" />
-                <MovingTabTrigger value="medium" label="Medium" count={filteredCounts.medium} color="text-yellow-500" />
-                <MovingTabTrigger value="slow" label="Slow" count={filteredCounts.slow} color="text-orange-500" />
-                <MovingTabTrigger value="dead" label="Dead Stock" count={filteredCounts.dead} color="text-red-500" />
+                <MovingTabTrigger value="very_fast" label="Very Fast" count={stats.veryFast} color="text-blue-500" />
+                <MovingTabTrigger value="fast" label="Fast" count={stats.fast} color="text-green-500" />
+                <MovingTabTrigger value="medium" label="Medium" count={stats.medium} color="text-yellow-500" />
+                <MovingTabTrigger value="slow" label="Slow" count={stats.slow} color="text-orange-500" />
+                <MovingTabTrigger value="dead" label="Dead Stock" count={stats.dead} color="text-red-500" />
               </TabsList>
             </div>
 
             {(['very_fast', 'fast', 'medium', 'slow', 'dead'] as const).map(type => (
               <TabsContent key={type} value={type} className="m-0">
                 <StockTable 
-                  skus={filteredData.filter(s => s.movingClass === type)} 
+                  skus={skuSummaries.filter(s => s.movingClass === type)} 
                   onRowClick={setSelectedSku}
                 />
               </TabsContent>
@@ -428,6 +350,134 @@ export default function MovingStockPage() {
           </Tabs>
         </CardContent>
       </Card>
+
+      {/* Classification Parts & Store Locations Dialog */}
+      <Dialog open={!!selectedClassModal} onOpenChange={(open) => !open && setSelectedClassModal(null)}>
+        <DialogContent className="max-w-6xl max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+              <Box className="w-5 h-5 text-accent" />
+              Detail Part & Lokasi Toko —{' '}
+              {selectedClassModal && <MovingStatusBadge variant={selectedClassModal} />}
+            </DialogTitle>
+            <DialogDescription>
+              Menampilkan seluruh data part beserta lokasi toko yang memiliki stok atau penjualan pada klasifikasi ini.
+            </DialogDescription>
+          </DialogHeader>
+
+          {(() => {
+            const classSkus = selectedClassModal
+              ? skuSummaries.filter(s => s.movingClass === selectedClassModal)
+              : [];
+            const q = modalSearch.trim().toLowerCase();
+            const filteredModalSkus = q
+              ? classSkus.filter(s =>
+                  s.kodeProduk.toLowerCase().includes(q) ||
+                  s.namaPanjang.toLowerCase().includes(q) ||
+                  s.brand.toLowerCase().includes(q) ||
+                  s.category.toLowerCase().includes(q) ||
+                  s.storeDetails.some(d => (d.soh > 0 || d.salesQty > 0) && (d.namaToko.toLowerCase().includes(q) || d.kodeToko.toLowerCase().includes(q)))
+                )
+              : classSkus;
+
+            return (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2">
+                  <div className="relative w-full sm:w-80">
+                    <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Input
+                      value={modalSearch}
+                      onChange={(e) => setModalSearch(e.target.value)}
+                      placeholder="Cari SKU, nama part, brand, atau nama toko..."
+                      className="pl-9 h-9"
+                    />
+                  </div>
+                  <div className="text-xs text-muted-foreground font-medium">
+                    Menampilkan <span className="font-bold text-foreground">{filteredModalSkus.length}</span> dari {classSkus.length} SKU
+                  </div>
+                </div>
+
+                <div className="mt-2 border rounded-xl overflow-auto flex-1 shadow-sm">
+                  <table className="w-full text-xs sm:text-sm text-left border-collapse">
+                    <thead className="sticky top-0 bg-muted z-10">
+                      <tr className="text-muted-foreground border-b uppercase tracking-wider text-[10px] font-bold">
+                        <th className="px-4 py-3">Part / SKU</th>
+                        <th className="px-4 py-3">Brand / Kategori</th>
+                        <th className="px-4 py-3 text-right">Avg Sales/Bln</th>
+                        <th className="px-4 py-3 text-right">Total SOH</th>
+                        <th className="px-4 py-3 text-right">Nilai Stok</th>
+                        <th className="px-4 py-3 min-w-[280px]">Lokasi Toko (SOH / Sales)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {filteredModalSkus.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                            Tidak ada data part yang cocok.
+                          </td>
+                        </tr>
+                      ) : filteredModalSkus.map((sku) => {
+                        const activeStores = sku.storeDetails
+                          .filter(d => d.soh > 0 || d.salesQty > 0)
+                          .sort((a, b) => b.soh - a.soh || b.salesQty - a.salesQty);
+                        const totalValue = sku.storeDetails.reduce((acc, d) => acc + d.stockValue, 0);
+
+                        return (
+                          <tr
+                            key={sku.kodeProduk}
+                            className="hover:bg-muted/30 transition-colors align-top cursor-pointer"
+                            onClick={() => setSelectedSku(sku)}
+                          >
+                            <td className="px-4 py-3">
+                              <div className="font-bold font-mono text-xs">{sku.kodeProduk}</div>
+                              <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{sku.namaPanjang}</div>
+                              {sku.tagProduk && (
+                                <Badge variant="outline" className="mt-1 text-[10px] py-0 px-1.5">Tag: {sku.tagProduk}</Badge>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <div className="font-semibold text-xs">{sku.brand || '-'}</div>
+                              <div className="text-[11px] text-muted-foreground">{sku.category || '-'}</div>
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-accent">
+                              {sku.avgMonthlySales.toLocaleString(undefined, { maximumFractionDigits: 1 })}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-bold">
+                              {sku.totalSoh.toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs">
+                              {formatCurrency(totalValue)}
+                            </td>
+                            <td className="px-4 py-3">
+                              {activeStores.length === 0 ? (
+                                <span className="text-xs text-muted-foreground italic">Tidak ada stok di toko</span>
+                              ) : (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {activeStores.map(st => (
+                                    <span
+                                      key={st.kodeToko}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/60 border border-border/50 text-[11px]"
+                                    >
+                                      <span className="font-medium text-foreground">{st.namaToko || st.kodeToko}</span>
+                                      <span className="text-muted-foreground font-mono">
+                                        ({st.soh.toLocaleString()} SOH{st.salesQty > 0 ? ` / ${st.salesQty.toLocaleString()} jual` : ''})
+                                      </span>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
 
       {/* Store List Dialog */}
       <Dialog open={!!selectedSku} onOpenChange={(open) => !open && setSelectedSku(null)}>
@@ -489,7 +539,7 @@ export default function MovingStockPage() {
   );
 }
 
-function StatCard({ title, count, percent, value, valuePercent, icon: Icon, color, description, variant }: { 
+function StatCard({ title, count, percent, value, valuePercent, icon: Icon, color, description, variant, isActive, onClick }: { 
   title: string; 
   count: number; 
   percent: number;
@@ -499,6 +549,8 @@ function StatCard({ title, count, percent, value, valuePercent, icon: Icon, colo
   color: string;
   description: string;
   variant: string;
+  isActive?: boolean;
+  onClick?: () => void;
 }) {
   const gradientClass = {
     very_fast: "from-blue-500/20 to-blue-600/5 border-blue-500/30",
@@ -520,9 +572,20 @@ function StatCard({ title, count, percent, value, valuePercent, icon: Icon, colo
     <motion.div
       variants={{ hidden: { opacity: 0, scale: 0.95 }, show: { opacity: 1, scale: 1 } }}
       whileHover={{ y: -4, transition: { duration: 0.2 } }}
+      whileTap={{ scale: 0.98 }}
+      onClick={onClick}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick?.();
+        }
+      }}
       className={cn(
-        "relative rounded-2xl border p-5 bg-gradient-to-br shadow-lg overflow-hidden group",
-        gradientClass
+        "relative rounded-2xl border p-5 bg-gradient-to-br shadow-lg overflow-hidden group cursor-pointer transition-all",
+        gradientClass,
+        isActive && "ring-2 ring-accent/70 ring-offset-2 ring-offset-background"
       )}
     >
       <div className="absolute -right-4 -bottom-4 opacity-5 group-hover:opacity-10 transition-opacity rotate-12">
