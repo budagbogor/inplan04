@@ -26,8 +26,8 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getSOHData, getSalesData, getSkuSummaries, formatCurrency, getUploadedFiles } from '@/lib/dataStore';
+import { PeriodMultiSelect } from '@/components/PeriodMultiSelect';
+import { getSOHDataForPeriods, getSalesDataForPeriods, getSkuSummaries, formatCurrency, getUploadedFiles } from '@/lib/dataStore';
 import type { SkuSummary, UploadedFile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -37,26 +37,26 @@ export default function MovingStockPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSku, setSelectedSku] = useState<SkuSummary | null>(null);
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
-  const [currentPeriod, setCurrentPeriod] = useState<string>('');
+  const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
 
   useEffect(() => {
     // Load available periods first
     getUploadedFiles().then(files => {
       const periods = Array.from(new Set(files.map(f => f.period))).filter(Boolean).sort().reverse();
       setAvailablePeriods(periods);
-      if (periods.length > 0 && !currentPeriod) {
-        setCurrentPeriod(periods[0]);
+      if (periods.length > 0 && selectedPeriods.length === 0) {
+        setSelectedPeriods([periods[0]]);
       } else if (periods.length === 0) {
         setLoading(false);
       }
     });
-  }, [currentPeriod]);
+  }, [selectedPeriods.length]);
 
   useEffect(() => {
-    if (!currentPeriod && availablePeriods.length > 0) return; // Wait for initial period setting
+    if (selectedPeriods.length === 0 && availablePeriods.length > 0) return; // Wait for initial period setting
 
     setLoading(true);
-    Promise.all([getSalesData(currentPeriod), getSOHData(currentPeriod)]).then(([sales, soh]) => {
+    Promise.all([getSalesDataForPeriods(selectedPeriods), getSOHDataForPeriods(selectedPeriods)]).then(([sales, soh]) => {
       const summaries = getSkuSummaries(sales, soh);
       setSkuSummaries(summaries);
       setLoading(false);
@@ -64,7 +64,7 @@ export default function MovingStockPage() {
       console.error(err);
       setLoading(false);
     });
-  }, [currentPeriod, availablePeriods.length]);
+  }, [selectedPeriods, availablePeriods.length]);
 
   const months = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -163,21 +163,11 @@ export default function MovingStockPage() {
           {availablePeriods.length > 0 && (
             <div className="flex items-center gap-2 mr-0 sm:mr-2">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Periode:</span>
-              <Select value={currentPeriod} onValueChange={setCurrentPeriod}>
-                <SelectTrigger className="w-[120px] sm:w-[140px] bg-card h-8 text-xs border-muted-foreground/20">
-                  <SelectValue placeholder="Pilih Periode" />
-                </SelectTrigger>
-                <SelectContent>
-                  {availablePeriods.map(p => {
-                    const [year, month] = p.split('-');
-                    return (
-                      <SelectItem key={p} value={p}>
-                        {months[parseInt(month) - 1]} {year}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
+              <PeriodMultiSelect
+                availablePeriods={availablePeriods}
+                selectedPeriods={selectedPeriods}
+                onChange={setSelectedPeriods}
+              />
             </div>
           )}
         </div>

@@ -88,9 +88,9 @@ export default function UploadPage() {
     loadData();
   }, [loadData]);
 
-  const hasSales = files.some(f => f.type === 'sales');
-  const hasSohJkt = files.some(f => f.type === 'soh-jkt');
-  const hasSohSby = files.some(f => f.type === 'soh-sby');
+  const hasSales = files.some(f => f.type === 'sales' && f.period === currentPeriod);
+  const hasSohJkt = files.some(f => f.type === 'soh-jkt' && f.period === currentPeriod);
+  const hasSohSby = files.some(f => f.type === 'soh-sby' && f.period === currentPeriod);
 
   const refreshCounts = useCallback(async () => {
     const [s, jkt, sby] = await Promise.all([
@@ -168,6 +168,8 @@ export default function UploadPage() {
         await processFile(pf.file, pf.detectedType);
       } catch (err) {
         console.error(`[Upload Error] ${pf.file.name}:`, err);
+        const msg = err instanceof Error ? err.message : 'Terjadi kesalahan saat memproses file';
+        toast.error(`Gagal upload ${pf.file.name}: ${msg}`);
       }
     }
     setPendingFiles([]);

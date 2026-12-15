@@ -9,7 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils';
 import { filterByActiveStores, getOrderSettings } from '@/lib/orderSettings';
 import { calculateStoreOrders } from '@/lib/storeOrders';
-import { formatCurrency, formatNumber, getSOHData, getSalesData, getUploadedFiles } from '@/lib/dataStore';
+import { formatCurrency, formatNumber, getSOHDataForPeriods, getSalesDataForPeriods, getUploadedFiles } from '@/lib/dataStore';
+import { PeriodMultiSelect } from '@/components/PeriodMultiSelect';
 import type { SalesRecord, SOHRecord } from '@/lib/types';
 import { Bar, BarChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Search, PackageSearch, Store, TrendingUp, BadgeInfo } from 'lucide-react';
@@ -145,7 +146,7 @@ function toMovingClass(avgMonthly: number): MovingClass {
 
 export default function ProductSearchPage() {
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
-  const [currentPeriod, setCurrentPeriod] = useState<string>('');
+  const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [sales, setSales] = useState<SalesRecord[]>([]);
   const [soh, setSoh] = useState<SOHRecord[]>([]);
@@ -162,25 +163,25 @@ export default function ProductSearchPage() {
     getUploadedFiles().then((files) => {
       const periods = Array.from(new Set(files.map((f) => f.period))).filter(Boolean).sort().reverse();
       setAvailablePeriods(periods);
-      if (periods.length > 0 && !currentPeriod) {
-        setCurrentPeriod(periods[0]);
+      if (periods.length > 0 && selectedPeriods.length === 0) {
+        setSelectedPeriods([periods[0]]);
       } else if (periods.length === 0) {
         setLoading(false);
       }
     });
-  }, [currentPeriod]);
+  }, [selectedPeriods.length]);
 
   useEffect(() => {
-    if (!currentPeriod && availablePeriods.length > 0) return;
+    if (selectedPeriods.length === 0 && availablePeriods.length > 0) return;
     setLoading(true);
-    Promise.all([getSalesData(currentPeriod), getSOHData(currentPeriod)])
+    Promise.all([getSalesDataForPeriods(selectedPeriods), getSOHDataForPeriods(selectedPeriods)])
       .then(([s, h]) => {
         setSales(filterByActiveStores(s));
         setSoh(filterByActiveStores(h));
         setLoading(false);
       })
       .catch(() => setLoading(false));
-  }, [currentPeriod, availablePeriods.length]);
+  }, [selectedPeriods, availablePeriods.length]);
 
   const months = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -549,7 +550,7 @@ export default function ProductSearchPage() {
     );
   }
 
-  if (!currentPeriod) {
+  if (selectedPeriods.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
         <div className="p-4 rounded-2xl bg-accent/10 mb-4">
@@ -568,21 +569,14 @@ export default function ProductSearchPage() {
         description="Pencarian produk lintas field (SKU, nama, brand, kategori, supplier, tag, toko, cabang, departement) + detail & grafik"
       >
         {availablePeriods.length > 0 && (
-          <Select value={currentPeriod} onValueChange={setCurrentPeriod}>
-            <SelectTrigger className="w-[140px] sm:w-[160px] bg-card h-8 text-xs border-muted-foreground/20">
-              <SelectValue placeholder="Pilih Periode" />
-            </SelectTrigger>
-            <SelectContent>
-              {availablePeriods.map((p) => {
-                const [year, month] = p.split('-');
-                return (
-                  <SelectItem key={p} value={p}>
-                    {months[parseInt(month) - 1]} {year}
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Periode:</span>
+            <PeriodMultiSelect
+              availablePeriods={availablePeriods}
+              selectedPeriods={selectedPeriods}
+              onChange={setSelectedPeriods}
+            />
+          </div>
         )}
       </PageHeader>
 

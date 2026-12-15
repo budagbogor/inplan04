@@ -3,7 +3,8 @@ import { motion } from 'framer-motion';
 import { Package, TrendingUp, DollarSign, BarChart3, Boxes, Tags, CheckCircle, Warehouse } from 'lucide-react';
 import { StatCard } from '@/components/StatCard';
 import { PageHeader } from '@/components/PageHeader';
-import { getSalesData, getSOHData, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
+import { getSalesDataForPeriods, getSOHDataForPeriods, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
+import { PeriodMultiSelect, formatSelectedPeriodsLabel } from '@/components/PeriodMultiSelect';
 import { filterByActiveStores } from '@/lib/orderSettings';
 import { useNavigate } from 'react-router-dom';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -16,7 +17,7 @@ export default function DashboardPage() {
   const [selectedStore, setSelectedStore] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
-  const [currentPeriod, setCurrentPeriod] = useState<string>('');
+  const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -24,24 +25,24 @@ export default function DashboardPage() {
     getUploadedFiles().then(files => {
       const periods = Array.from(new Set(files.map(f => f.period))).filter(Boolean).sort().reverse();
       setAvailablePeriods(periods);
-      if (periods.length > 0 && !currentPeriod) {
-        setCurrentPeriod(periods[0]);
+      if (periods.length > 0 && selectedPeriods.length === 0) {
+        setSelectedPeriods([periods[0]]);
       } else if (periods.length === 0) {
         setLoading(false);
       }
     });
-  }, [currentPeriod]);
+  }, [selectedPeriods.length]);
 
   useEffect(() => {
-    if (!currentPeriod && availablePeriods.length > 0) return; // Wait for initial period setting
+    if (selectedPeriods.length === 0 && availablePeriods.length > 0) return; // Wait for initial period setting
     
     setLoading(true);
-    Promise.all([getSalesData(currentPeriod), getSOHData(currentPeriod)]).then(([s, h]) => {
+    Promise.all([getSalesDataForPeriods(selectedPeriods), getSOHDataForPeriods(selectedPeriods)]).then(([s, h]) => {
       setSales(filterByActiveStores(s)); 
       setSoh(filterByActiveStores(h)); 
       setLoading(false);
     });
-  }, [currentPeriod, availablePeriods.length]);
+  }, [selectedPeriods, availablePeriods.length]);
 
   const skuSummaries = useMemo(() => getSkuSummaries(sales, soh), [sales, soh]);
 
@@ -84,12 +85,9 @@ export default function DashboardPage() {
   }, [soh, selectedStore]);
 
   const currentPeriodName = useMemo(() => {
-    const p = sales[0]?.period || soh[0]?.period;
-    if (!p) return 'Semua Periode';
-    const [year, month] = p.split('-');
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
-    return `${months[parseInt(month) - 1]} ${year}`;
-  }, [sales, soh]);
+    if (selectedPeriods.length === 0) return 'Semua Periode';
+    return formatSelectedPeriodsLabel(selectedPeriods, availablePeriods);
+  }, [selectedPeriods, availablePeriods]);
 
   if (loading) return <div className="flex items-center justify-center min-h-[60vh] text-muted-foreground text-sm">Memuat data...</div>;
 
@@ -119,22 +117,11 @@ export default function DashboardPage() {
         {availablePeriods.length > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Periode:</span>
-            <Select value={currentPeriod} onValueChange={setCurrentPeriod}>
-              <SelectTrigger className="w-[140px] bg-card h-8 text-xs border-muted-foreground/20">
-                <SelectValue placeholder="Pilih Periode" />
-              </SelectTrigger>
-              <SelectContent>
-                {availablePeriods.map(p => {
-                  const [year, month] = p.split('-');
-                  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
-                  return (
-                    <SelectItem key={p} value={p}>
-                      {months[parseInt(month) - 1]} {year}
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
+            <PeriodMultiSelect
+              availablePeriods={availablePeriods}
+              selectedPeriods={selectedPeriods}
+              onChange={setSelectedPeriods}
+            />
           </div>
         )}
       </PageHeader>

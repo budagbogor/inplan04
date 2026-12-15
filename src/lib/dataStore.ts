@@ -446,6 +446,23 @@ export async function getSOHData(period?: string): Promise<SOHRecord[]> {
   return [...jkt, ...sby];
 }
 
+export async function getSalesDataForPeriods(periods: string[]): Promise<SalesRecord[]> {
+  if (periods.length === 0) return [];
+  const results = await Promise.all(periods.map((p) => getSalesData(p)));
+  return results.flat();
+}
+
+export async function getSOHDataForPeriods(periods: string[]): Promise<SOHRecord[]> {
+  if (periods.length === 0) return [];
+  // SOH is a point-in-time stock snapshot: use the latest selected period that has SOH data
+  const sorted = [...periods].sort().reverse();
+  for (const p of sorted) {
+    const data = await getSOHData(p);
+    if (data.length > 0) return data;
+  }
+  return [];
+}
+
 export async function saveUploadedFiles(files: UploadedFile[]) {
   await idbReplaceUploadedFiles(files);
   invalidateCache();

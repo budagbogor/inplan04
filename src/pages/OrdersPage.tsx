@@ -5,7 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
-import { getSOHData, formatNumber, getUploadedFiles } from '@/lib/dataStore';
+import { getSOHDataForPeriods, formatNumber, getUploadedFiles } from '@/lib/dataStore';
+import { PeriodMultiSelect } from '@/components/PeriodMultiSelect';
 import { getOrderSettings, filterByActiveStores } from '@/lib/orderSettings';
 import { calculateStoreOrders } from '@/lib/storeOrders';
 import type { SOHRecord } from '@/lib/types';
@@ -118,27 +119,27 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
 
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
-  const [currentPeriod, setCurrentPeriod] = useState<string>('');
+  const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
 
   useEffect(() => {
     // Load available periods first
     getUploadedFiles().then(files => {
       const periods = Array.from(new Set(files.map(f => f.period))).filter(Boolean).sort().reverse();
       setAvailablePeriods(periods);
-      if (periods.length > 0 && !currentPeriod) {
-        setCurrentPeriod(periods[0]);
+      if (periods.length > 0 && selectedPeriods.length === 0) {
+        setSelectedPeriods([periods[0]]);
       } else if (periods.length === 0) {
         setLoading(false);
       }
     });
-  }, [currentPeriod]);
+  }, [selectedPeriods.length]);
 
   useEffect(() => {
-    if (!currentPeriod && availablePeriods.length > 0) return; // Wait for initial period setting
+    if (selectedPeriods.length === 0 && availablePeriods.length > 0) return; // Wait for initial period setting
 
     setLoading(true);
-    getSOHData(currentPeriod).then(d => { setSoh(filterByActiveStores(d)); setLoading(false); });
-  }, [currentPeriod, availablePeriods.length]);
+    getSOHDataForPeriods(selectedPeriods).then(d => { setSoh(filterByActiveStores(d)); setLoading(false); });
+  }, [selectedPeriods, availablePeriods.length]);
 
   const settings = useMemo(() => getOrderSettings(), []);
   const allOrders = useMemo(() => aggregateToSkuOrders(soh, settings), [soh, settings]);
@@ -231,22 +232,11 @@ export default function OrdersPage() {
           {availablePeriods.length > 0 && (
             <div className="flex items-center gap-2 mr-0 sm:mr-2">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Periode:</span>
-              <Select value={currentPeriod} onValueChange={setCurrentPeriod}>
-                <SelectTrigger className="w-[120px] sm:w-[140px] bg-card h-8 text-xs border-muted-foreground/20">
-                  <SelectValue placeholder="Pilih Periode" />
-                </SelectTrigger>
-                <SelectContent>
-                  {availablePeriods.map(p => {
-                    const [year, month] = p.split('-');
-                    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
-                    return (
-                      <SelectItem key={p} value={p}>
-                        {months[parseInt(month) - 1]} {year}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
+              <PeriodMultiSelect
+                availablePeriods={availablePeriods}
+                selectedPeriods={selectedPeriods}
+                onChange={setSelectedPeriods}
+              />
             </div>
           )}
           <Button onClick={exportToExcel} variant="outline" size="sm" className="gap-2">

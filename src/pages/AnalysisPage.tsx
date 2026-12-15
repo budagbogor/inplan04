@@ -14,7 +14,8 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
-import { getSOHData, getSalesData, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
+import { getSOHDataForPeriods, getSalesDataForPeriods, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
+import { PeriodMultiSelect, formatSelectedPeriodsLabel } from '@/components/PeriodMultiSelect';
 import { filterByActiveStores, getOrderSettings } from '@/lib/orderSettings';
 import { calculateStoreOrders } from '@/lib/storeOrders';
 import type { SOHRecord, StoreOrderSummary, SkuSummary, SalesRecord, UploadedFile } from '@/lib/types';
@@ -232,7 +233,7 @@ export default function AnalysisPage() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [selectedAiStore, setSelectedAiStore] = useState<string>('all');
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
-  const [currentPeriod, setCurrentPeriod] = useState<string>('');
+  const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
 
   const months = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -244,19 +245,19 @@ export default function AnalysisPage() {
     getUploadedFiles().then(files => {
       const periods = Array.from(new Set(files.map(f => f.period))).filter(Boolean).sort().reverse();
       setAvailablePeriods(periods);
-      if (periods.length > 0 && !currentPeriod) {
-        setCurrentPeriod(periods[0]);
+      if (periods.length > 0 && selectedPeriods.length === 0) {
+        setSelectedPeriods([periods[0]]);
       } else if (periods.length === 0) {
         setLoading(false);
       }
     });
-  }, [currentPeriod]);
+  }, [selectedPeriods.length]);
 
   useEffect(() => {
-    if (!currentPeriod && availablePeriods.length > 0) return; // Wait for initial period setting
+    if (selectedPeriods.length === 0 && availablePeriods.length > 0) return; // Wait for initial period setting
 
     setLoading(true);
-    Promise.all([getSalesData(currentPeriod), getSOHData(currentPeriod)]).then(([sales, soh]) => {
+    Promise.all([getSalesDataForPeriods(selectedPeriods), getSOHDataForPeriods(selectedPeriods)]).then(([sales, soh]) => {
       setSalesData(sales);
       setSohData(soh);
       setLoading(false);
@@ -264,7 +265,7 @@ export default function AnalysisPage() {
       console.error(err);
       setLoading(false);
     });
-  }, [currentPeriod, availablePeriods.length]);
+  }, [selectedPeriods, availablePeriods.length]);
 
   const settings = useMemo(() => getOrderSettings(), []);
   
@@ -319,7 +320,7 @@ export default function AnalysisPage() {
     try {
       const result = await getInventoryAnalysis({
         kodeToko: selectedAiStore === 'all' ? undefined : selectedAiStore,
-        period: currentPeriod
+        period: selectedPeriods[0]
       });
       setAiAnalysisResult(result);
       toast.success('Analisa Strategis Berhasil Dibuat');
@@ -385,21 +386,11 @@ export default function AnalysisPage() {
             {availablePeriods.length > 0 && (
               <div className="flex items-center gap-2 mr-2">
                 <Calendar className="w-4 h-4 text-muted-foreground" />
-                <Select value={currentPeriod} onValueChange={setCurrentPeriod}>
-                  <SelectTrigger className="w-[120px] sm:w-[140px] bg-card h-8 text-xs border-muted-foreground/20">
-                    <SelectValue placeholder="Pilih Periode" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {availablePeriods.map(p => {
-                      const [year, month] = p.split('-');
-                      return (
-                        <SelectItem key={p} value={p}>
-                          {months[parseInt(month) - 1]} {year}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
+                <PeriodMultiSelect
+                  availablePeriods={availablePeriods}
+                  selectedPeriods={selectedPeriods}
+                  onChange={setSelectedPeriods}
+                />
               </div>
             )}
             <div className="relative">
@@ -477,7 +468,7 @@ export default function AnalysisPage() {
               </div>
               <div className="space-y-1 max-w-sm">
                 <p className="text-sm font-semibold text-foreground">Analisa Strategis Siap Dibuat</p>
-                <p className="text-xs text-muted-foreground">Klik tombol di atas untuk memulai analisa kritis terhadap data {selectedAiStore === 'all' ? 'Nasional' : health.stores.find(s => s.kodeToko === selectedAiStore)?.namaToko} periode {currentPeriod} dengan format Infografis Visual.</p>
+                <p className="text-xs text-muted-foreground">Klik tombol di atas untuk memulai analisa kritis terhadap data {selectedAiStore === 'all' ? 'Nasional' : health.stores.find(s => s.kodeToko === selectedAiStore)?.namaToko} periode {formatSelectedPeriodsLabel(selectedPeriods, availablePeriods)} dengan format Infografis Visual.</p>
               </div>
             </div>
           ) : isAnalyzing ? (
