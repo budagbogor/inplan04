@@ -694,6 +694,13 @@ export default function MovingStockPage() {
             </DialogTitle>
             <DialogDescription className="text-foreground/80 font-medium">
               {selectedSku?.kodeProduk} - {selectedSku?.namaPanjang}
+              {selectedSku && (
+                <span className="block text-xs text-muted-foreground mt-1">
+                  Avg Sales/Bln: <strong className="text-foreground">{selectedSku.avgMonthlySales.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong>
+                  {' · '}Total Qty Terjual: <strong className="text-foreground">{selectedSku.totalQtySold.toLocaleString()}</strong>
+                  {' · '}Total SOH: <strong className="text-foreground">{selectedSku.totalSoh.toLocaleString()}</strong>
+                </span>
+              )}
             </DialogDescription>
           </DialogHeader>
 
@@ -705,6 +712,7 @@ export default function MovingStockPage() {
                   <th className="px-4 py-3 text-center">Status di Toko</th>
                   <th className="px-4 py-3 text-right">Stok (SOH)</th>
                   <th className="px-4 py-3 text-right">Penjualan Qty</th>
+                  <th className="px-4 py-3 text-right">Avg Sales / Bln</th>
                   <th className="px-4 py-3 text-right">Nilai Stok (HPP)</th>
                 </tr>
               </thead>
@@ -729,6 +737,9 @@ export default function MovingStockPage() {
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-accent font-semibold">
                       {store.salesQty.toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold">
+                      {(store.avgMonthlySales ?? 0).toLocaleString(undefined, { maximumFractionDigits: 1 })}
                     </td>
                     <td className="px-4 py-3 text-right font-mono">
                       {formatCurrency(store.stockValue)}

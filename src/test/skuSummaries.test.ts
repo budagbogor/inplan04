@@ -146,4 +146,37 @@ describe('getSkuSummaries', () => {
     expect(multi.avgMonthlySales).toBe(9);
     expect(multi.movingClass).toBe('fast');
   });
+
+  it('does not inflate avgMonthlySales when a period has sparse transaction dates', () => {
+    // Only 5 unique dates in period 2026-10, 6 units sold => should be 6/month ('fast'), NOT 6/5*30=36 ('very_fast')
+    const sparseSales: SalesRecord[] = Array.from({ length: 5 }, (_, i) =>
+      makeSale({
+        period: '2026-10',
+        tanggal: `2026-10-${String(i + 1).padStart(2, '0')}`,
+        kodeProduk: 'SPARSE-1',
+        qty: i === 0 ? 2 : 1,
+      })
+    );
+    const soh: SOHRecord[] = [
+      makeSoh({ kodeProduk: 'SPARSE-1', soh: 10, avgSalesM3: 0, avgSalesM2: 0, avgSalesM1: 0 }),
+    ];
+
+    const result = getSkuSummaries(sparseSales, soh);
+    const item = result.find(r => r.kodeProduk === 'SPARSE-1')!;
+    expect(item.avgMonthlySales).toBe(6);
+    expect(item.movingClass).toBe('fast');
+  });
+
+  it('marks SKU with 0 sales across >= 2 periods as dead even if SOH has stale M3/M2/M1', () => {
+    const sepSales = [makeSale({ period: '2026-09', tanggal: '2026-09-01', kodeProduk: 'OTHER', qty: 5 })];
+    const octSales = [makeSale({ period: '2026-10', tanggal: '2026-10-01', kodeProduk: 'OTHER', qty: 5 })];
+    const soh: SOHRecord[] = [
+      makeSoh({ kodeProduk: 'STALE-DEAD', soh: 15, avgSalesM3: 12, avgSalesM2: 12, avgSalesM1: 12 }),
+    ];
+
+    const result = getSkuSummaries([...sepSales, ...octSales], soh);
+    const deadItem = result.find(r => r.kodeProduk === 'STALE-DEAD')!;
+    expect(deadItem.avgMonthlySales).toBe(0);
+    expect(deadItem.movingClass).toBe('dead');
+  });
 });

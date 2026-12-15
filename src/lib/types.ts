@@ -73,6 +73,7 @@ export interface SkuStoreDetail {
   namaToko: string;
   soh: number;
   salesQty: number;
+  avgMonthlySales?: number;
   stockValue: number;
   movingClass: 'very_fast' | 'fast' | 'medium' | 'slow' | 'dead';
 }

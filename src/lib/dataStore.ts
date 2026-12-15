@@ -688,8 +688,10 @@ export function calculateSuggestedOrders(sales: SalesRecord[], soh: SOHRecord[],
 export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import('./types').SkuSummary[] {
   const map = new Map<string, import('./types').SkuSummary & { stores: Set<string> }>();
   const allDates = new Set(sales.map(s => s.tanggal).filter(Boolean));
-  const periodDays = allDates.size > 0 ? allDates.size : 30;
   const salesPeriodsCount = new Set(sales.map(s => s.period).filter(Boolean)).size;
+  const periodDays = salesPeriodsCount > 0
+    ? Math.max(allDates.size, salesPeriodsCount * 30)
+    : (allDates.size > 0 ? allDates.size : 30);
   // Jika data penjualan yang terupload sudah mencakup >= 2 periode atau >= 45 hari,
   // prioritaskan perhitungan langsung dari data sales aktual dibanding angka statis M3/M2/M1 di SOH.
   const hasSufficientSalesHistory = salesPeriodsCount >= 2 || periodDays >= 45;
@@ -847,7 +849,7 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
       const storeAvgFromSoh = sDetail ? (sDetail.avgM3 + sDetail.avgM2 + sDetail.avgM1) / 3 : 0;
       const storeAvgFromSales = storeSalesQty > 0 ? (storeSalesQty / periodDays) * 30 : 0;
       const storeAvgMonthly = hasSufficientSalesHistory
-        ? (storeSalesQty > 0 || storeAvgFromSoh <= 0 ? storeAvgFromSales : storeAvgFromSoh)
+        ? storeAvgFromSales
         : (storeAvgFromSoh > 0 ? storeAvgFromSoh : storeAvgFromSales);
 
       return {
@@ -855,16 +857,17 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
         namaToko: storeInfoMap.get(kodeToko) || '',
         soh: sDetail?.soh || 0,
         salesQty: storeSalesQty,
+        avgMonthlySales: Math.round(storeAvgMonthly * 100) / 100,
         stockValue: sDetail?.value || 0,
         movingClass: classifyMoving(storeAvgMonthly),
       };
-    });
+    }).sort((a, b) => (b.avgMonthlySales || 0) - (a.avgMonthlySales || 0) || b.soh - a.soh || b.salesQty - a.salesQty);
 
     const sohEntry = sohMap.get(e.kodeProduk);
     const avgMonthlyFromSoh = sohEntry ? (sohEntry.totalM3 + sohEntry.totalM2 + sohEntry.totalM1) / 3 : 0;
     const avgMonthlyFromSales = e.totalQtySold > 0 ? (e.totalQtySold / periodDays) * 30 : 0;
     const resolvedAvgMonthly = hasSufficientSalesHistory
-      ? (e.totalQtySold > 0 || avgMonthlyFromSoh <= 0 ? avgMonthlyFromSales : avgMonthlyFromSoh)
+      ? avgMonthlyFromSales
       : (avgMonthlyFromSoh > 0 ? avgMonthlyFromSoh : avgMonthlyFromSales);
     const avgMonthly = Math.round(resolvedAvgMonthly * 100) / 100;
 
