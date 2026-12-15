@@ -866,19 +866,24 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
     const sohEntry = sohMap.get(e.kodeProduk);
     const avgMonthlyFromSoh = sohEntry ? (sohEntry.totalM3 + sohEntry.totalM2 + sohEntry.totalM1) / 3 : 0;
     const avgMonthlyFromSales = e.totalQtySold > 0 ? (e.totalQtySold / periodDays) * 30 : 0;
-    const resolvedAvgMonthly = hasSufficientSalesHistory
+    const resolvedTotalMonthly = hasSufficientSalesHistory
       ? avgMonthlyFromSales
       : (avgMonthlyFromSoh > 0 ? avgMonthlyFromSoh : avgMonthlyFromSales);
-    const avgMonthly = Math.round(resolvedAvgMonthly * 100) / 100;
 
     const totalSoh = storeDetails.reduce((sum, d) => sum + d.soh, 0);
     const activeStoreCount = storeDetails.filter(d => d.soh > 0 || d.salesQty > 0).length;
+    const storeCount = activeStoreCount > 0 ? activeStoreCount : e.stores.size;
+    const divisorStores = Math.max(storeCount, 1);
+
+    const totalMonthlySales = Math.round(resolvedTotalMonthly * 100) / 100;
+    const avgMonthly = Math.round((resolvedTotalMonthly / divisorStores) * 100) / 100;
 
     return {
       ...e,
-      avgDailySales: Math.round((e.totalQtySold / periodDays) * 100) / 100,
+      avgDailySales: Math.round(((e.totalQtySold / periodDays) / divisorStores) * 100) / 100,
       avgMonthlySales: avgMonthly,
-      storeCount: activeStoreCount > 0 ? activeStoreCount : e.stores.size,
+      totalMonthlySales,
+      storeCount,
       totalSoh,
       storeDetails,
       movingClass: classifyMoving(avgMonthly),

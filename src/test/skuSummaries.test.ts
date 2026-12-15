@@ -179,4 +179,28 @@ describe('getSkuSummaries', () => {
     expect(deadItem.avgMonthlySales).toBe(0);
     expect(deadItem.movingClass).toBe('dead');
   });
+
+  it('normalizes movingClass by active store count so mostly-dead multi-store SKUs are not marked very_fast', () => {
+    // 20 stores hold SOH, 18 stores have 0 sales (dead), 2 stores sold 5 units each (total = 10/month)
+    // Avg per store = 10 / 20 = 0.5/store/month => 'slow', NOT 'very_fast'
+    const soh: SOHRecord[] = Array.from({ length: 20 }, (_, i) =>
+      makeSoh({
+        kodeProduk: '1010202006',
+        kodeToko: `T${String(i + 1).padStart(2, '0')}`,
+        namaToko: `Toko ${i + 1}`,
+        soh: 5,
+      })
+    );
+    const sales: SalesRecord[] = [
+      makeSale({ period: '2026-10', tanggal: '2026-10-05', kodeProduk: '1010202006', kodeToko: 'T01', qty: 5 }),
+      makeSale({ period: '2026-10', tanggal: '2026-10-12', kodeProduk: '1010202006', kodeToko: 'T02', qty: 5 }),
+    ];
+
+    const result = getSkuSummaries(sales, soh);
+    const sku = result.find(r => r.kodeProduk === '1010202006')!;
+    expect(sku.storeCount).toBe(20);
+    expect(sku.totalMonthlySales).toBe(10);
+    expect(sku.avgMonthlySales).toBe(0.5);
+    expect(sku.movingClass).toBe('slow');
+  });
 });

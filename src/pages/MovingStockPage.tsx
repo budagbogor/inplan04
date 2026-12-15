@@ -976,7 +976,7 @@ function StockTable({ skus, onRowClick }: { skus: SkuSummary[]; onRowClick: (sku
             </th>
             <th className="px-6 pt-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-right">
               <button type="button" onClick={() => toggleSort('avgMonthlySales')} className="group/th inline-flex items-center justify-end gap-1.5 hover:text-foreground transition-colors ml-auto">
-                <span>Avg Monthly Sales</span>
+                <span>Avg / Toko / Bln</span>
                 {renderSortIcon('avgMonthlySales')}
               </button>
             </th>
@@ -1105,9 +1105,16 @@ function StockTable({ skus, onRowClick }: { skus: SkuSummary[]; onRowClick: (sku
                 </div>
               </td>
               <td className="px-6 py-4 text-right">
-                <div className="flex items-center justify-end gap-2">
-                  <span className="text-sm font-bold text-accent">{s.avgMonthlySales.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span>
-                  <ArrowRight className="w-3 h-3 text-muted-foreground/30" />
+                <div className="flex flex-col items-end">
+                  <div className="flex items-center justify-end gap-2">
+                    <span className="text-sm font-bold text-accent">{s.avgMonthlySales.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                    <ArrowRight className="w-3 h-3 text-muted-foreground/30" />
+                  </div>
+                  {s.storeCount > 1 && s.totalMonthlySales !== undefined && (
+                    <span className="text-[10px] text-muted-foreground">
+                      Total: {s.totalMonthlySales.toLocaleString(undefined, { maximumFractionDigits: 1 })}/bln
+                    </span>
+                  )}
                 </div>
               </td>
               <td className="px-6 py-4 text-right font-mono font-medium text-sm">

@@ -268,10 +268,13 @@ export default function ProductSearchPage() {
         .filter(Boolean);
       const tagsArr = Array.from(tagSet).filter(Boolean);
 
+      const activeStoresForSku = Math.max(skuStoreSet.size, 1);
+      const effectiveDays = Math.max(periodDays, 30);
       const avgMonthlyFromSoh = sohCount > 0 ? (totalM3 + totalM2 + totalM1) / 3 : 0;
-      const avgMonthlyFromSales = totalQtySold > 0 ? (totalQtySold / periodDays) * 30 : 0;
-      const avgMonthlySales = Math.round(((avgMonthlyFromSoh > 0 ? avgMonthlyFromSoh : avgMonthlyFromSales) * 100)) / 100;
-      const avgDailySales = Math.round(((totalQtySold / periodDays) * 100)) / 100;
+      const avgMonthlyFromSales = totalQtySold > 0 ? (totalQtySold / effectiveDays) * 30 : 0;
+      const totalMonthlySales = avgMonthlyFromSoh > 0 ? avgMonthlyFromSoh : avgMonthlyFromSales;
+      const avgMonthlySales = Math.round(((totalMonthlySales / activeStoresForSku) * 100)) / 100;
+      const avgDailySales = Math.round((((totalQtySold / effectiveDays) / activeStoresForSku) * 100)) / 100;
       const movingClass = toMovingClass(avgMonthlySales);
 
       const storesArr = Array.from(skuStoreSet)

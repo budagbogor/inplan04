@@ -59,7 +59,8 @@ export interface SkuSummary {
   totalQtySold: number;
   totalRevenue: number;
   avgDailySales: number;
-  avgMonthlySales: number; // Average of M3, M2, M1
+  avgMonthlySales: number; // Rata-rata penjualan bulanan per toko aktif
+  totalMonthlySales?: number; // Total penjualan bulanan nasional (seluruh toko)
   storeCount: number;
   tagProduk: string;
   storeDetails: SkuStoreDetail[];
