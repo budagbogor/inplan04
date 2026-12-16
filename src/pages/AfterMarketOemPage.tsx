@@ -282,6 +282,37 @@ export default function AfterMarketOemPage() {
     };
   }, [tabSkus]);
 
+  const periodKpis = useMemo(() => {
+    const scoped = periodSales.filter((s) => {
+      if (selectedStore !== 'all' && s.kodeToko !== selectedStore) return false;
+      if (brandTab !== 'ALL' && normalizeBrandName(s.brand) !== brandTab) return false;
+      return true;
+    });
+
+    let totalQty = 0;
+    let totalRevenue = 0;
+    let afterMarketRevenue = 0;
+    let oemRevenue = 0;
+    const txns = new Set<string>();
+
+    for (const s of scoped) {
+      totalQty += s.qty;
+      totalRevenue += s.subtotal;
+      if (s.nomorTransaksi) txns.add(s.nomorTransaksi);
+      const b = normalizeBrandName(s.brand);
+      if (b === 'AFTER MARKET') afterMarketRevenue += s.subtotal;
+      else if (b === 'OEM') oemRevenue += s.subtotal;
+    }
+
+    return {
+      totalQty,
+      totalRevenue,
+      afterMarketRevenue,
+      oemRevenue,
+      txCount: txns.size,
+    };
+  }, [periodSales, selectedStore, brandTab]);
+
   // Options for Excel-style column filters
   const skuOptions = useMemo(
     () =>
@@ -972,7 +1003,7 @@ export default function AfterMarketOemPage() {
       </Card>
 
       {/* KPI Ringkas */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <Card className="p-4 border-border/50">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>Total SKU</span>
@@ -1001,11 +1032,26 @@ export default function AfterMarketOemPage() {
         </Card>
         <Card className="p-4 border-border/50">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Total Penjualan</span>
+            <span>Total Qty Penjualan</span>
             <TrendingUp className="w-4 h-4 text-amber-500" />
           </div>
-          <div className="text-2xl font-bold mt-1">{kpis.totalQtySold.toLocaleString()} unit</div>
-          <div className="text-[11px] text-muted-foreground mt-1">{formatCurrency(kpis.totalRevenue)}</div>
+          <div className="text-2xl font-bold mt-1">{periodKpis.totalQty.toLocaleString()} unit</div>
+          <div className="text-[11px] text-muted-foreground mt-1">
+            {periodKpis.txCount.toLocaleString()} transaksi
+            {salesHistoryPeriods.length > 1 && ` · ${salesHistoryPeriods.length} bln: ${kpis.totalQtySold.toLocaleString()} unit`}
+          </div>
+        </Card>
+        <Card className="p-4 border-accent/40 bg-accent/5 col-span-2 lg:col-span-1">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">Total Revenue PartShop</span>
+            <DollarSign className="w-4 h-4 text-accent" />
+          </div>
+          <div className="text-xl sm:text-2xl font-bold text-accent mt-1">{formatCurrency(periodKpis.totalRevenue)}</div>
+          <div className="text-[11px] text-muted-foreground mt-1">
+            {brandTab === 'ALL'
+              ? `AM: ${formatCurrency(periodKpis.afterMarketRevenue)} · OEM: ${formatCurrency(periodKpis.oemRevenue)}`
+              : `Khusus brand ${brandTab} (periode terpilih)`}
+          </div>
         </Card>
       </div>
 
