@@ -36,6 +36,7 @@ import { PeriodMultiSelect } from '@/components/PeriodMultiSelect';
 import { ExcelColumnFilter } from '@/components/ExcelColumnFilter';
 import {
   getSOHDataForPeriods,
+  getSalesDataForPeriods,
   getSalesDataWithHistory,
   getSkuSummaries,
   formatCurrency,
@@ -55,7 +56,34 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
 type BrandTab = 'ALL' | 'AFTER MARKET' | 'OEM';
+type ViewMode = 'parts' | 'partshop';
 type SortKey = 'kodeProduk' | 'brand' | 'avgMonthlySales' | 'totalSoh' | 'totalQtySold' | 'stockValue';
+type StoreSortKey = 'namaToko' | 'namaCabang' | 'txCount' | 'skuCount' | 'totalQty' | 'totalRevenue' | 'avgPerTx';
+
+interface PartshopStoreItem {
+  kodeProduk: string;
+  namaPanjang: string;
+  brand: string;
+  category: string;
+  qty: number;
+  revenue: number;
+}
+
+interface PartshopStoreSummary {
+  kodeToko: string;
+  namaToko: string;
+  namaCabang: string;
+  txCount: number;
+  skuCount: number;
+  totalQty: number;
+  totalRevenue: number;
+  afterMarketQty: number;
+  afterMarketRevenue: number;
+  oemQty: number;
+  oemRevenue: number;
+  avgPerTx: number;
+  items: PartshopStoreItem[];
+}
 
 const MOVING_LABELS: Record<SkuSummary['movingClass'], { label: string; color: string }> = {
   very_fast: { label: 'Very Fast', color: 'bg-blue-500/10 text-blue-600 border-blue-200' },
@@ -67,11 +95,13 @@ const MOVING_LABELS: Record<SkuSummary['movingClass'], { label: string; color: s
 
 export default function AfterMarketOemPage() {
   const [rawSales, setRawSales] = useState<SalesRecord[]>([]);
+  const [periodSales, setPeriodSales] = useState<SalesRecord[]>([]);
   const [rawSoh, setRawSoh] = useState<SOHRecord[]>([]);
   const [salesHistoryPeriods, setSalesHistoryPeriods] = useState<string[]>([]);
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
   const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
   const [selectedStore, setSelectedStore] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<ViewMode>('parts');
   const [brandTab, setBrandTab] = useState<BrandTab>('ALL');
   const [loading, setLoading] = useState(true);
 
@@ -91,6 +121,15 @@ export default function AfterMarketOemPage() {
 
   const [selectedSku, setSelectedSku] = useState<SkuSummary | null>(null);
 
+  // Penjualan Partshop per Toko states
+  const [storeSearch, setStoreSearch] = useState('');
+  const [storeNameFilter, setStoreNameFilter] = useState<string[] | null>(null);
+  const [branchFilter, setBranchFilter] = useState<string[] | null>(null);
+  const [storeSortKey, setStoreSortKey] = useState<StoreSortKey | null>('totalRevenue');
+  const [storeSortDir, setStoreSortDir] = useState<'asc' | 'desc' | null>('desc');
+  const [selectedStoreDetail, setSelectedStoreDetail] = useState<PartshopStoreSummary | null>(null);
+  const [storeDetailSearch, setStoreDetailSearch] = useState('');
+
   useEffect(() => {
     getUploadedFiles().then((files) => {
       const periods = Array.from(new Set(files.map((f) => f.period))).filter(Boolean).sort().reverse();
@@ -108,11 +147,15 @@ export default function AfterMarketOemPage() {
     setLoading(true);
     Promise.all([
       getSalesDataWithHistory(selectedPeriods, 3),
+      getSalesDataForPeriods(selectedPeriods),
       getSOHDataForPeriods(selectedPeriods),
     ])
-      .then(([salesRes, soh]) => {
+      .then(([salesRes, directSales, soh]) => {
         // Tetap tampilkan AFTER MARKET & OEM di menu khusus ini meskipun dinonaktifkan di tampilan aplikasi umum
         const activeSales = filterByActiveStores(salesRes.sales, undefined, {
+          ignoreBrands: [...SPECIAL_BRAND_GROUPS],
+        }).filter((r) => isSpecialBrand(r.brand));
+        const activeDirectSales = filterByActiveStores(directSales, undefined, {
           ignoreBrands: [...SPECIAL_BRAND_GROUPS],
         }).filter((r) => isSpecialBrand(r.brand));
         const activeSoh = filterByActiveStores(soh, undefined, {
@@ -120,6 +163,7 @@ export default function AfterMarketOemPage() {
         }).filter((r) => isSpecialBrand(r.brand));
 
         setRawSales(activeSales);
+        setPeriodSales(activeDirectSales);
         setRawSoh(activeSoh);
         setSalesHistoryPeriods(salesRes.usedPeriods);
         setLoading(false);
@@ -339,6 +383,162 @@ export default function AfterMarketOemPage() {
     }
   };
 
+  // Penjualan Partshop per Toko aggregation (berdasarkan periode terpilih)
+  const partshopStoreSummaries = useMemo<PartshopStoreSummary[]>(() => {
+    const scoped = periodSales.filter((s) => {
+      if (selectedStore !== 'all' && s.kodeToko !== selectedStore) return false;
+      if (brandTab !== 'ALL' && normalizeBrandName(s.brand) !== brandTab) return false;
+      return true;
+    });
+
+    const storeMap = new Map<
+      string,
+      {
+        kodeToko: string;
+        namaToko: string;
+        namaCabang: string;
+        txns: Set<string>;
+        totalQty: number;
+        totalRevenue: number;
+        afterMarketQty: number;
+        afterMarketRevenue: number;
+        oemQty: number;
+        oemRevenue: number;
+        itemMap: Map<string, PartshopStoreItem>;
+      }
+    >();
+
+    for (const s of scoped) {
+      if (!storeMap.has(s.kodeToko)) {
+        storeMap.set(s.kodeToko, {
+          kodeToko: s.kodeToko,
+          namaToko: s.namaToko || s.kodeToko,
+          namaCabang: s.namaCabang || '-',
+          txns: new Set(),
+          totalQty: 0,
+          totalRevenue: 0,
+          afterMarketQty: 0,
+          afterMarketRevenue: 0,
+          oemQty: 0,
+          oemRevenue: 0,
+          itemMap: new Map(),
+        });
+      }
+      const entry = storeMap.get(s.kodeToko)!;
+      if (s.nomorTransaksi) entry.txns.add(s.nomorTransaksi);
+      entry.totalQty += s.qty;
+      entry.totalRevenue += s.subtotal;
+
+      const normBrand = normalizeBrandName(s.brand);
+      if (normBrand === 'AFTER MARKET') {
+        entry.afterMarketQty += s.qty;
+        entry.afterMarketRevenue += s.subtotal;
+      } else if (normBrand === 'OEM') {
+        entry.oemQty += s.qty;
+        entry.oemRevenue += s.subtotal;
+      }
+
+      const itemKey = s.kodeProduk;
+      if (!entry.itemMap.has(itemKey)) {
+        entry.itemMap.set(itemKey, {
+          kodeProduk: s.kodeProduk,
+          namaPanjang: s.namaPanjang,
+          brand: s.brand,
+          category: s.category,
+          qty: 0,
+          revenue: 0,
+        });
+      }
+      const item = entry.itemMap.get(itemKey)!;
+      item.qty += s.qty;
+      item.revenue += s.subtotal;
+    }
+
+    return Array.from(storeMap.values()).map((e) => {
+      const txCount = e.txns.size;
+      const items = Array.from(e.itemMap.values()).sort((a, b) => b.revenue - a.revenue || b.qty - a.qty);
+      return {
+        kodeToko: e.kodeToko,
+        namaToko: e.namaToko,
+        namaCabang: e.namaCabang,
+        txCount,
+        skuCount: items.length,
+        totalQty: e.totalQty,
+        totalRevenue: e.totalRevenue,
+        afterMarketQty: e.afterMarketQty,
+        afterMarketRevenue: e.afterMarketRevenue,
+        oemQty: e.oemQty,
+        oemRevenue: e.oemRevenue,
+        avgPerTx: txCount > 0 ? e.totalRevenue / txCount : 0,
+        items,
+      };
+    });
+  }, [periodSales, selectedStore, brandTab]);
+
+  const storeFilterListOptions = useMemo(
+    () =>
+      partshopStoreSummaries
+        .map((s) => ({ value: s.kodeToko, label: s.namaToko, sublabel: s.kodeToko }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [partshopStoreSummaries]
+  );
+
+  const branchFilterOptions = useMemo(
+    () =>
+      Array.from(new Set(partshopStoreSummaries.map((s) => s.namaCabang || '-')))
+        .sort((a, b) => a.localeCompare(b))
+        .map((c) => ({ value: c, label: c })),
+    [partshopStoreSummaries]
+  );
+
+  const filteredPartshopStores = useMemo(() => {
+    const q = storeSearch.trim().toLowerCase();
+    const list = partshopStoreSummaries.filter((s) => {
+      if (storeNameFilter && !storeNameFilter.includes(s.kodeToko)) return false;
+      if (branchFilter && !branchFilter.includes(s.namaCabang || '-')) return false;
+      if (!q) return true;
+      return (
+        s.namaToko.toLowerCase().includes(q) ||
+        s.kodeToko.toLowerCase().includes(q) ||
+        s.namaCabang.toLowerCase().includes(q)
+      );
+    });
+
+    if (!storeSortKey || !storeSortDir) return list;
+    return [...list].sort((a, b) => {
+      let cmp = 0;
+      if (storeSortKey === 'namaToko') cmp = a.namaToko.localeCompare(b.namaToko);
+      else if (storeSortKey === 'namaCabang') cmp = a.namaCabang.localeCompare(b.namaCabang);
+      else if (storeSortKey === 'txCount') cmp = a.txCount - b.txCount;
+      else if (storeSortKey === 'skuCount') cmp = a.skuCount - b.skuCount;
+      else if (storeSortKey === 'totalQty') cmp = a.totalQty - b.totalQty;
+      else if (storeSortKey === 'totalRevenue') cmp = a.totalRevenue - b.totalRevenue;
+      else if (storeSortKey === 'avgPerTx') cmp = a.avgPerTx - b.avgPerTx;
+      return storeSortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [partshopStoreSummaries, storeSearch, storeNameFilter, branchFilter, storeSortKey, storeSortDir]);
+
+  const handleStoreSort = (key: StoreSortKey, dir: 'asc' | 'desc' | null) => {
+    if (!dir) {
+      setStoreSortKey(null);
+      setStoreSortDir(null);
+    } else {
+      setStoreSortKey(key);
+      setStoreSortDir(dir);
+    }
+  };
+
+  const hasAnyStoreFilter =
+    storeSearch !== '' || storeNameFilter !== null || branchFilter !== null || storeSortKey !== null;
+
+  const resetStoreFilters = () => {
+    setStoreSearch('');
+    setStoreNameFilter(null);
+    setBranchFilter(null);
+    setStoreSortKey('totalRevenue');
+    setStoreSortDir('desc');
+  };
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
@@ -475,20 +675,17 @@ export default function AfterMarketOemPage() {
         </Card>
       </div>
 
-      {/* Daftar SKU */}
+      {/* Daftar SKU / Penjualan Partshop */}
       <Card className="border-border/40 shadow-md overflow-hidden">
-        <CardHeader className="pb-3 border-b bg-muted/20">
+        <CardHeader className="pb-3 border-b bg-muted/20 space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div>
-              <CardTitle className="text-lg font-bold">Daftar Part After Market & OEM</CardTitle>
-              <CardDescription className="text-xs">
-                Klik header kolom untuk filter bergaya Excel atau klik baris untuk detail stok per toko
-                {salesHistoryPeriods.length > 1 && (
-                  <span className="ml-2 text-accent font-medium">
-                    • Basis sales: {salesHistoryPeriods.length} bulan ({[...salesHistoryPeriods].reverse().join(', ')})
-                  </span>
-                )}
-              </CardDescription>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
+                <TabsList>
+                  <TabsTrigger value="parts">Daftar Part & Stok</TabsTrigger>
+                  <TabsTrigger value="partshop">Penjualan Partshop per Toko ({partshopStoreSummaries.length})</TabsTrigger>
+                </TabsList>
+              </Tabs>
             </div>
             <Tabs value={brandTab} onValueChange={(v) => setBrandTab(v as BrandTab)}>
               <TabsList>
@@ -503,37 +700,91 @@ export default function AfterMarketOemPage() {
             </Tabs>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="relative w-full sm:w-80">
-                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari SKU, nama part, kategori, atau toko..."
-                  className="pl-9 h-9 bg-background/80"
-                />
-              </div>
-              {hasAnyFilter && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-9 px-2.5 text-muted-foreground hover:text-foreground"
-                  onClick={resetAllFilters}
-                >
-                  <X className="w-3.5 h-3.5 mr-1" />
-                  Reset Filter
-                </Button>
-              )}
-            </div>
-            <div className="text-xs text-muted-foreground font-medium">
-              Menampilkan <span className="font-bold text-foreground">{filteredSkus.length}</span> dari {tabSkus.length} SKU
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-lg font-bold">
+                {viewMode === 'parts' ? 'Daftar Part After Market & OEM' : 'Penjualan Partshop Setiap Toko'}
+              </CardTitle>
+              <CardDescription className="text-xs">
+                {viewMode === 'parts' ? (
+                  <>
+                    Klik header kolom untuk filter bergaya Excel atau klik baris untuk detail stok per toko
+                    {salesHistoryPeriods.length > 1 && (
+                      <span className="ml-2 text-accent font-medium">
+                        • Basis sales: {salesHistoryPeriods.length} bulan ({[...salesHistoryPeriods].reverse().join(', ')})
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  'Ringkasan penjualan part AFTER MARKET & OEM per toko pada periode terpilih. Klik baris toko untuk melihat daftar part terjual.'
+                )}
+              </CardDescription>
             </div>
           </div>
+
+          {viewMode === 'parts' ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="relative w-full sm:w-80">
+                  <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari SKU, nama part, kategori, atau toko..."
+                    className="pl-9 h-9 bg-background/80"
+                  />
+                </div>
+                {hasAnyFilter && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-9 px-2.5 text-muted-foreground hover:text-foreground"
+                    onClick={resetAllFilters}
+                  >
+                    <X className="w-3.5 h-3.5 mr-1" />
+                    Reset Filter
+                  </Button>
+                )}
+              </div>
+              <div className="text-xs text-muted-foreground font-medium">
+                Menampilkan <span className="font-bold text-foreground">{filteredSkus.length}</span> dari {tabSkus.length} SKU
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="relative w-full sm:w-80">
+                  <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Input
+                    value={storeSearch}
+                    onChange={(e) => setStoreSearch(e.target.value)}
+                    placeholder="Cari nama toko, kode toko, atau cabang..."
+                    className="pl-9 h-9 bg-background/80"
+                  />
+                </div>
+                {hasAnyStoreFilter && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-9 px-2.5 text-muted-foreground hover:text-foreground"
+                    onClick={resetStoreFilters}
+                  >
+                    <X className="w-3.5 h-3.5 mr-1" />
+                    Reset Filter
+                  </Button>
+                )}
+              </div>
+              <div className="text-xs text-muted-foreground font-medium">
+                Menampilkan <span className="font-bold text-foreground">{filteredPartshopStores.length}</span> dari {partshopStoreSummaries.length} toko
+              </div>
+            </div>
+          )}
         </CardHeader>
 
         <CardContent className="p-0">
+          {viewMode === 'parts' ? (
           <div className="overflow-x-auto">
             <table className="w-full text-xs sm:text-sm text-left border-collapse">
               <thead className="bg-muted/50 border-b">
@@ -701,8 +952,244 @@ export default function AfterMarketOemPage() {
               </tbody>
             </table>
           </div>
+          ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs sm:text-sm text-left border-collapse">
+              <thead className="bg-muted/50 border-b">
+                <tr className="text-muted-foreground uppercase tracking-wider text-[10px] font-bold">
+                  <th className="px-4 py-3 min-w-[200px]">
+                    <ExcelColumnFilter
+                      title="Toko"
+                      options={storeFilterListOptions}
+                      selectedValues={storeNameFilter}
+                      onChange={setStoreNameFilter}
+                      sortDir={storeSortKey === 'namaToko' ? storeSortDir : null}
+                      onSort={(dir) => handleStoreSort('namaToko', dir)}
+                    />
+                  </th>
+                  <th className="px-4 py-3">
+                    <ExcelColumnFilter
+                      title="Cabang"
+                      options={branchFilterOptions}
+                      selectedValues={branchFilter}
+                      onChange={setBranchFilter}
+                      sortDir={storeSortKey === 'namaCabang' ? storeSortDir : null}
+                      onSort={(dir) => handleStoreSort('namaCabang', dir)}
+                    />
+                  </th>
+                  <th className="px-4 py-3 text-right">
+                    <ExcelColumnFilter
+                      title="Transaksi"
+                      align="end"
+                      numericSort
+                      sortDir={storeSortKey === 'txCount' ? storeSortDir : null}
+                      onSort={(dir) => handleStoreSort('txCount', dir)}
+                      className="ml-auto"
+                    />
+                  </th>
+                  <th className="px-4 py-3 text-right">
+                    <ExcelColumnFilter
+                      title="SKU Terjual"
+                      align="end"
+                      numericSort
+                      sortDir={storeSortKey === 'skuCount' ? storeSortDir : null}
+                      onSort={(dir) => handleStoreSort('skuCount', dir)}
+                      className="ml-auto"
+                    />
+                  </th>
+                  <th className="px-4 py-3 text-right">
+                    <ExcelColumnFilter
+                      title="Qty Terjual"
+                      align="end"
+                      numericSort
+                      sortDir={storeSortKey === 'totalQty' ? storeSortDir : null}
+                      onSort={(dir) => handleStoreSort('totalQty', dir)}
+                      className="ml-auto"
+                    />
+                  </th>
+                  <th className="px-4 py-3 text-right">
+                    <ExcelColumnFilter
+                      title="Total Revenue"
+                      align="end"
+                      numericSort
+                      sortDir={storeSortKey === 'totalRevenue' ? storeSortDir : null}
+                      onSort={(dir) => handleStoreSort('totalRevenue', dir)}
+                      className="ml-auto"
+                    />
+                  </th>
+                  <th className="px-4 py-3 text-right">
+                    <ExcelColumnFilter
+                      title="Avg / Transaksi"
+                      align="end"
+                      numericSort
+                      sortDir={storeSortKey === 'avgPerTx' ? storeSortDir : null}
+                      onSort={(dir) => handleStoreSort('avgPerTx', dir)}
+                      className="ml-auto"
+                    />
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {filteredPartshopStores.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-14 text-center text-muted-foreground">
+                      Belum ada data penjualan partshop AFTER MARKET / OEM pada periode terpilih.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredPartshopStores.map((st) => (
+                    <tr
+                      key={st.kodeToko}
+                      className="hover:bg-muted/30 transition-colors cursor-pointer"
+                      onClick={() => {
+                        setStoreDetailSearch('');
+                        setSelectedStoreDetail(st);
+                      }}
+                    >
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-foreground">{st.namaToko}</div>
+                        <div className="text-[10px] text-muted-foreground font-mono">{st.kodeToko}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
+                        {st.namaCabang}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono">
+                        {st.txCount.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono">
+                        {st.skuCount.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-semibold">
+                        <div>{st.totalQty.toLocaleString()} unit</div>
+                        {brandTab === 'ALL' && (
+                          <div className="text-[10px] text-muted-foreground font-normal">
+                            AM: {st.afterMarketQty.toLocaleString()} · OEM: {st.oemQty.toLocaleString()}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-accent">
+                        <div>{formatCurrency(st.totalRevenue)}</div>
+                        {brandTab === 'ALL' && (
+                          <div className="text-[10px] text-muted-foreground font-normal">
+                            AM: {formatCurrency(st.afterMarketRevenue)} · OEM: {formatCurrency(st.oemRevenue)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-xs">
+                        {formatCurrency(Math.round(st.avgPerTx))}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              {filteredPartshopStores.length > 0 && (
+                <tfoot className="bg-muted/40 border-t font-bold text-xs sm:text-sm">
+                  <tr>
+                    <td className="px-4 py-3" colSpan={2}>
+                      Total ({filteredPartshopStores.length} toko)
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono">
+                      {filteredPartshopStores.reduce((s, r) => s + r.txCount, 0).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono">-</td>
+                    <td className="px-4 py-3 text-right font-mono">
+                      {filteredPartshopStores.reduce((s, r) => s + r.totalQty, 0).toLocaleString()} unit
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-accent">
+                      {formatCurrency(filteredPartshopStores.reduce((s, r) => s + r.totalRevenue, 0))}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono">-</td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+          )}
         </CardContent>
       </Card>
+
+      {/* Detail Penjualan Partshop Toko Dialog */}
+      <Dialog open={!!selectedStoreDetail} onOpenChange={(open) => !open && setSelectedStoreDetail(null)}>
+        <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+              <Store className="w-5 h-5 text-accent" />
+              Detail Penjualan Partshop — {selectedStoreDetail?.namaToko}
+            </DialogTitle>
+            <DialogDescription>
+              {selectedStoreDetail?.kodeToko} · {selectedStoreDetail?.namaCabang} · Total:{' '}
+              <strong>{selectedStoreDetail?.totalQty.toLocaleString()} unit</strong> ({formatCurrency(selectedStoreDetail?.totalRevenue || 0)})
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedStoreDetail && (() => {
+            const q = storeDetailSearch.trim().toLowerCase();
+            const items = q
+              ? selectedStoreDetail.items.filter(
+                  (it) =>
+                    it.kodeProduk.toLowerCase().includes(q) ||
+                    it.namaPanjang.toLowerCase().includes(q) ||
+                    it.brand.toLowerCase().includes(q) ||
+                    it.category.toLowerCase().includes(q)
+                )
+              : selectedStoreDetail.items;
+
+            return (
+              <>
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  <div className="relative w-full sm:w-80">
+                    <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Input
+                      value={storeDetailSearch}
+                      onChange={(e) => setStoreDetailSearch(e.target.value)}
+                      placeholder="Cari SKU, nama part, brand, kategori..."
+                      className="pl-9 h-9"
+                    />
+                  </div>
+                  <div className="text-xs text-muted-foreground font-medium">
+                    {items.length} dari {selectedStoreDetail.items.length} SKU terjual
+                  </div>
+                </div>
+
+                <div className="mt-2 border rounded-xl overflow-auto flex-1 shadow-sm">
+                  <table className="w-full text-xs sm:text-sm text-left border-collapse">
+                    <thead className="sticky top-0 bg-muted z-10">
+                      <tr className="text-muted-foreground border-b uppercase tracking-wider text-[10px] font-bold">
+                        <th className="px-4 py-3">Part / SKU</th>
+                        <th className="px-4 py-3">Brand / Kategori</th>
+                        <th className="px-4 py-3 text-right">Qty Terjual</th>
+                        <th className="px-4 py-3 text-right">Total Revenue</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {items.map((it) => (
+                        <tr key={it.kodeProduk} className="hover:bg-muted/30">
+                          <td className="px-4 py-3">
+                            <div className="font-bold font-mono text-xs">{it.kodeProduk}</div>
+                            <div className="text-xs text-muted-foreground mt-0.5">{it.namaPanjang}</div>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <Badge variant="outline" className="text-[10px] py-0 px-1.5 uppercase">
+                              {it.brand}
+                            </Badge>
+                            <div className="text-[11px] text-muted-foreground mt-1">{it.category || '-'}</div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono font-bold">
+                            {it.qty.toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono font-bold text-accent">
+                            {formatCurrency(it.revenue)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
 
       {/* Per-store detail dialog */}
       <Dialog open={!!selectedSku} onOpenChange={(open) => !open && setSelectedSku(null)}>
