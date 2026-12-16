@@ -582,7 +582,7 @@ export default function SettingsPage() {
             <div>
               <h4 className="text-xs font-semibold text-foreground">Golongan Part Khusus (After Market & OEM)</h4>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                Aktifkan atau nonaktifkan tampilan part <strong>AFTER MARKET</strong> dan <strong>OEM</strong> di Dashboard, Moving Stock, Analisa, dan Perhitungan Order. Data keduanya tetap dapat diakses melalui menu khusus <strong>After Market & OEM</strong>.
+                Aktifkan atau nonaktifkan tampilan part <strong>AFTER MARKET</strong> dan <strong>OEM</strong> di Dashboard, Moving Stock, Analisa, dan Perhitungan Order. Data keduanya tetap dapat diakses melalui menu khusus <strong>PartShop</strong>.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

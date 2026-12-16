@@ -877,7 +877,7 @@ export default function AfterMarketOemPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
         <div className="w-12 h-12 border-4 border-accent border-t-transparent rounded-full animate-spin" />
-        <p className="text-muted-foreground animate-pulse">Memuat data After Market & OEM...</p>
+        <p className="text-muted-foreground animate-pulse">Memuat data PartShop...</p>
       </div>
     );
   }
@@ -885,7 +885,7 @@ export default function AfterMarketOemPage() {
   return (
     <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
       <PageHeader
-        title="Part After Market & OEM"
+        title="PartShop"
         description="Menu khusus untuk mengelola dan menganalisa part golongan AFTER MARKET & OEM"
       >
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-end w-full sm:w-auto mt-2 sm:mt-0">
@@ -1040,7 +1040,7 @@ export default function AfterMarketOemPage() {
             <div>
               <CardTitle className="text-lg font-bold">
                 {viewMode === 'parts'
-                  ? 'Daftar Part After Market & OEM'
+                  ? 'Daftar Part PartShop (After Market & OEM)'
                   : viewMode === 'partshop'
                     ? 'Penjualan Partshop Setiap Toko'
                     : viewMode === 'part_sales'
