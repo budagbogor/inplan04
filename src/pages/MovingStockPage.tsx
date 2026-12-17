@@ -210,10 +210,10 @@ export default function MovingStockPage() {
       >
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-end w-full sm:w-auto mt-2 sm:mt-0">
           {storeOptions.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Toko:</span>
               <Select value={selectedStore} onValueChange={setSelectedStore}>
-                <SelectTrigger className="w-[200px] h-9 bg-background/80">
+                <SelectTrigger className="w-full sm:w-[200px] h-9 bg-background/80">
                   <Store className="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
                   <SelectValue placeholder="Semua Toko" />
                 </SelectTrigger>
@@ -246,7 +246,7 @@ export default function MovingStockPage() {
         variants={container}
         initial="hidden"
         animate="show"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4"
       >
         <StatCard 
           title="Very Fast" 
@@ -367,8 +367,8 @@ export default function MovingStockPage() {
         </CardHeader>
         <CardContent className="p-0">
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'very_fast' | 'fast' | 'medium' | 'slow' | 'dead')} className="w-full">
-            <div className="px-6 py-2 bg-muted/10 border-b border-border/10">
-              <TabsList className="bg-transparent gap-2 h-auto p-0 border-none">
+            <div className="px-3 sm:px-6 py-2 bg-muted/10 border-b border-border/10">
+              <TabsList className="bg-transparent gap-2 h-auto p-0 border-none flex-wrap justify-start">
                 <MovingTabTrigger value="very_fast" label="Very Fast" count={stats.veryFast} color="text-blue-500" />
                 <MovingTabTrigger value="fast" label="Fast" count={stats.fast} color="text-green-500" />
                 <MovingTabTrigger value="medium" label="Medium" count={stats.medium} color="text-yellow-500" />

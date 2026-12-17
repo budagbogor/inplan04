@@ -105,7 +105,7 @@ export function ExcelColumnFilter({
           />
         </button>
       </PopoverTrigger>
-      <PopoverContent align={align} className="w-72 p-0 shadow-xl" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent align={align} className="w-[min(18rem,calc(100vw-2rem))] p-0 shadow-xl" onOpenAutoFocus={(e) => e.preventDefault()}>
         {onSort && (
           <div className="p-1.5 border-b bg-muted/20 flex flex-col gap-0.5">
             <button

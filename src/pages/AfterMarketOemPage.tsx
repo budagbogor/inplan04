@@ -921,10 +921,10 @@ export default function AfterMarketOemPage() {
       >
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-end w-full sm:w-auto mt-2 sm:mt-0">
           {storeOptions.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Toko:</span>
               <Select value={selectedStore} onValueChange={setSelectedStore}>
-                <SelectTrigger className="w-[200px] h-9 bg-background/80">
+                <SelectTrigger className="w-full sm:w-[200px] h-9 bg-background/80">
                   <Store className="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
                   <SelectValue placeholder="Semua Toko" />
                 </SelectTrigger>
@@ -1003,7 +1003,7 @@ export default function AfterMarketOemPage() {
       </Card>
 
       {/* KPI Ringkas */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <Card className="p-4 border-border/50">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>Total SKU</span>
@@ -1070,7 +1070,7 @@ export default function AfterMarketOemPage() {
               </Tabs>
             </div>
             <Tabs value={brandTab} onValueChange={(v) => setBrandTab(v as BrandTab)}>
-              <TabsList>
+              <TabsList className="flex-wrap h-auto">
                 <TabsTrigger value="ALL">Semua ({skuSummaries.length})</TabsTrigger>
                 <TabsTrigger value="AFTER MARKET">
                   AFTER MARKET ({skuSummaries.filter((s) => normalizeBrandName(s.brand) === 'AFTER MARKET').length})
