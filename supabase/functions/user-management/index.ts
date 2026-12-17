@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const ADMIN_EMAIL = "budagbogor@gmail.com";
+const SUPER_ADMIN_EMAIL = "budagbogor@gmail.com";
 
 function corsHeaders(origin: string | null) {
   const allowOrigin = origin ?? "*";
@@ -44,7 +44,10 @@ Deno.serve(async (req) => {
     }
 
     const callerEmail = (userData.user.email ?? "").toLowerCase();
-    if (callerEmail !== ADMIN_EMAIL) {
+    const callerAppRole = userData.user.app_metadata?.role;
+    const isCallerSuperAdmin = callerEmail === SUPER_ADMIN_EMAIL;
+    const isCallerAdmin = isCallerSuperAdmin || callerAppRole === "admin" || callerAppRole === "super_admin";
+    if (!isCallerAdmin) {
       return new Response(JSON.stringify({ error: "Forbidden" }), {
         status: 403,
         headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
@@ -61,6 +64,7 @@ Deno.serve(async (req) => {
     if (action === "create") {
       const email = typeof body?.email === "string" ? body.email.trim() : "";
       const password = typeof body?.password === "string" ? body.password : "";
+      const requestedRole = body?.role === "admin" && isCallerSuperAdmin ? "admin" : "user";
 
       if (!email || !email.includes("@")) {
         return new Response(JSON.stringify({ error: "Email tidak valid" }), {
@@ -79,6 +83,47 @@ Deno.serve(async (req) => {
         email,
         password,
         email_confirm: true,
+        app_metadata: { role: requestedRole },
+      });
+      if (error) {
+        return new Response(JSON.stringify({ error: error.message }), {
+          status: 400,
+          headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response(JSON.stringify({ user: data.user }), {
+        status: 200,
+        headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "update_role") {
+      if (!isCallerSuperAdmin) {
+        return new Response(JSON.stringify({ error: "Hanya Super Admin yang dapat mengubah role" }), {
+          status: 403,
+          headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+        });
+      }
+      const userId = typeof body?.userId === "string" ? body.userId : "";
+      const nextRole = body?.role === "admin" ? "admin" : "user";
+      if (!userId) {
+        return new Response(JSON.stringify({ error: "User ID tidak valid" }), {
+          status: 400,
+          headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: targetData } = await adminClient.auth.admin.getUserById(userId);
+      if ((targetData?.user?.email ?? "").toLowerCase() === SUPER_ADMIN_EMAIL) {
+        return new Response(JSON.stringify({ error: "Role Super Admin tidak dapat diubah" }), {
+          status: 400,
+          headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+        });
+      }
+
+      const { data, error } = await adminClient.auth.admin.updateUserById(userId, {
+        app_metadata: { role: nextRole },
       });
       if (error) {
         return new Response(JSON.stringify({ error: error.message }), {
@@ -102,13 +147,20 @@ Deno.serve(async (req) => {
         });
       }
 
-      const users = (data.users ?? []).map((u) => ({
-        id: u.id,
-        email: u.email,
-        created_at: u.created_at,
-        last_sign_in_at: u.last_sign_in_at,
-        email_confirmed_at: u.email_confirmed_at,
-      }));
+      const users = (data.users ?? []).map((u) => {
+        const emailLower = (u.email ?? "").toLowerCase();
+        const role = emailLower === SUPER_ADMIN_EMAIL
+          ? "super_admin"
+          : (u.app_metadata?.role === "admin" ? "admin" : "user");
+        return {
+          id: u.id,
+          email: u.email,
+          role,
+          created_at: u.created_at,
+          last_sign_in_at: u.last_sign_in_at,
+          email_confirmed_at: u.email_confirmed_at,
+        };
+      });
 
       return new Response(JSON.stringify({ users }), {
         status: 200,

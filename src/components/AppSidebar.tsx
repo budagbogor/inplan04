@@ -27,6 +27,7 @@ import { useState, useEffect } from 'react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import logoImg from '@/assets/logo.png';
 import { useAuth } from '@/lib/auth';
+import { getRoleLabel, getUserRole, isAdmin as checkIsAdmin } from '@/lib/roles';
 import { toast } from 'sonner';
 
 const navSections = [
@@ -69,16 +70,17 @@ export function AppSidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, signOut } = useAuth();
-  const isAdmin = (user?.email ?? '').toLowerCase() === 'budagbogor@gmail.com';
-  const effectiveNavSections = isAdmin
-    ? navSections.map((s) => {
-        if (s.title !== 'System') return s;
-        return {
-          ...s,
-          items: [...s.items, { to: '/user-management', label: 'User Management', icon: Users }],
-        };
-      })
-    : navSections;
+  const userRole = getUserRole(user);
+  const isAdmin = checkIsAdmin(user);
+  const effectiveNavSections = navSections
+    .filter((s) => isAdmin || s.title !== 'Data')
+    .map((s) => {
+      if (s.title !== 'System') return s;
+      const items = isAdmin
+        ? [...s.items, { to: '/user-management', label: 'User Management', icon: Users }]
+        : s.items.filter((item) => item.to !== '/settings');
+      return { ...s, items };
+    });
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -173,7 +175,7 @@ export function AppSidebar() {
                 <div className="text-xs font-semibold text-sidebar-accent-foreground truncate">
                   {user?.email || 'User'}
                 </div>
-                <div className="text-[11px] text-sidebar-foreground/60 truncate">Signed in</div>
+                <div className="text-[11px] text-sidebar-foreground/60 truncate">{getRoleLabel(userRole)}</div>
               </div>
               <button
                 onClick={async () => {
@@ -275,7 +277,7 @@ export function AppSidebar() {
                 <div className="text-xs font-semibold text-sidebar-accent-foreground truncate">
                   {user?.email || 'User'}
                 </div>
-                <div className="text-[11px] text-sidebar-foreground/60 truncate">Signed in</div>
+                <div className="text-[11px] text-sidebar-foreground/60 truncate">{getRoleLabel(userRole)}</div>
               </div>
             </div>
           )}

@@ -230,6 +230,32 @@ export default function GuidePage() {
                 <p><span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-info/10 text-info border-info/30 mr-1">C</span> Kumulatif &gt; 95% — jumlah banyak, kontribusi kecil</p>
               </div>
             </div>
+
+            <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 space-y-2">
+              <p className="text-sm font-semibold text-foreground">⚡ Klasifikasi Pergerakan Stok (Moving Stock)</p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Mengelompokkan SKU berdasarkan rata-rata penjualan bulanan <strong>per toko aktif</strong> agar adil antara SKU yang dijual di banyak toko dan di sedikit toko. Saat memilih 1 bulan terakhir, sistem otomatis menggabungkan hingga <strong>3 bulan data sales terakhir</strong> yang sudah diupload.
+              </p>
+              <div className="space-y-1">
+                <p className="text-xs font-mono text-accent bg-accent/5 rounded px-2 py-1 inline-block">
+                  Avg Bulanan Total = (Total Qty Terjual / max(Hari Unik, Bulan × 30)) × 30
+                </p>
+                <br />
+                <p className="text-xs font-mono text-accent bg-accent/5 rounded px-2 py-1 inline-block">
+                  Avg / Toko / Bln = Avg Bulanan Total / Jumlah Toko Aktif (SOH &gt; 0 atau Sales &gt; 0)
+                </p>
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                <em>Catatan:</em> Jika data sales yang terupload belum mencapai 2 periode, sistem memprioritaskan rata-rata histori SOH <code className="font-mono">(M3 + M2 + M1) / 3</code> (bila &gt; 0) sebelum fallback ke sales bulan berjalan. SKU yang ada di SOH dengan stok &gt; 0 tetapi 0 penjualan tetap masuk ke <strong>Dead Stock</strong>.
+              </p>
+              <div className="mt-2 text-xs text-muted-foreground leading-relaxed space-y-1">
+                <p><span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-blue-500/10 text-blue-600 border-blue-500/30 mr-1">Very Fast</span> Avg / Toko / Bln ≥ 10 unit</p>
+                <p><span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-green-500/10 text-green-600 border-green-500/30 mr-1">Fast Moving</span> Avg / Toko / Bln 4 – &lt; 10 unit</p>
+                <p><span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-yellow-500/10 text-yellow-600 border-yellow-500/30 mr-1">Medium</span> Avg / Toko / Bln 1 – &lt; 4 unit</p>
+                <p><span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-orange-500/10 text-orange-600 border-orange-500/30 mr-1">Slow Moving</span> Avg / Toko / Bln &gt; 0 – &lt; 1 unit</p>
+                <p><span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-red-500/10 text-red-600 border-red-500/30 mr-1">Dead Stock</span> 0 penjualan / bln (stok mengendap)</p>
+              </div>
+            </div>
           </div>
         </Section>
       </div>

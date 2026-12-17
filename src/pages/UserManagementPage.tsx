@@ -7,13 +7,17 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
-import { RefreshCcw, UserPlus } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { getRoleLabel, isSuperAdmin, SUPER_ADMIN_EMAIL, type UserRole } from '@/lib/roles';
+import { RefreshCcw, ShieldCheck, UserPlus } from 'lucide-react';
 
 type ManagedUser = {
   id: string;
   email: string | null;
+  role?: UserRole;
   created_at: string;
   last_sign_in_at: string | null;
   email_confirmed_at: string | null;
@@ -27,9 +31,14 @@ function formatDateTime(value: string | null) {
 }
 
 export default function UserManagementPage() {
+  const { user: currentUser } = useAuth();
+  const canManageRoles = isSuperAdmin(currentUser);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newRole, setNewRole] = useState<'user' | 'admin'>('user');
   const [submitting, setSubmitting] = useState(false);
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
 
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -69,15 +78,16 @@ export default function UserManagementPage() {
     setSubmitting(true);
     try {
       const { data, error } = await supabase.functions.invoke('user-management', {
-        body: { action: 'create', email: email.trim(), password },
+        body: { action: 'create', email: email.trim(), password, role: canManageRoles ? newRole : 'user' },
       });
       if (error) throw error;
       if (!data?.user?.id) {
         throw new Error('User berhasil dibuat, tetapi response tidak lengkap');
       }
-      toast.success('User baru berhasil dibuat');
+      toast.success(`User baru (${getRoleLabel(canManageRoles ? newRole : 'user')}) berhasil dibuat`);
       setEmail('');
       setPassword('');
+      setNewRole('user');
       await loadUsers(true);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Gagal membuat user';
@@ -87,11 +97,28 @@ export default function UserManagementPage() {
     }
   };
 
+  const updateRole = async (targetUser: ManagedUser, nextRole: 'admin' | 'user') => {
+    setUpdatingRoleId(targetUser.id);
+    try {
+      const { error } = await supabase.functions.invoke('user-management', {
+        body: { action: 'update_role', userId: targetUser.id, role: nextRole },
+      });
+      if (error) throw error;
+      toast.success(`Role ${targetUser.email} diubah menjadi ${getRoleLabel(nextRole)}`);
+      await loadUsers(true);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Gagal mengubah role user';
+      toast.error(message);
+    } finally {
+      setUpdatingRoleId(null);
+    }
+  };
+
   return (
     <div className="space-y-4 sm:space-y-6 max-w-4xl mx-auto">
       <PageHeader
         title="User Management"
-        description="Tambah user baru (khusus admin). Semua user dapat menggunakan seluruh fitur aplikasi termasuk upload data."
+        description="Kelola akun & hak akses. Super Admin / Admin memiliki akses penuh (termasuk Upload Data, Pengaturan, dan User Management), sedangkan User memiliki akses menu Insight & Planning."
       >
         <Button
           onClick={() => loadUsers(true)}
@@ -115,7 +142,7 @@ export default function UserManagementPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={createUser} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="newEmail">Email</Label>
                 <Input
@@ -141,6 +168,22 @@ export default function UserManagementPage() {
                   disabled={submitting}
                   required
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="newRole">Role Akses</Label>
+                <Select
+                  value={canManageRoles ? newRole : 'user'}
+                  onValueChange={(v) => setNewRole(v as 'user' | 'admin')}
+                  disabled={!canManageRoles || submitting}
+                >
+                  <SelectTrigger id="newRole">
+                    <SelectValue placeholder="Pilih role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="user">User (Insight & Planning)</SelectItem>
+                    <SelectItem value="admin">Admin (Akses Penuh)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
@@ -177,6 +220,7 @@ export default function UserManagementPage() {
                 <TableHeader>
                   <TableRow className="bg-muted/50">
                     <TableHead className="text-[10px] sm:text-xs">Email</TableHead>
+                    <TableHead className="text-[10px] sm:text-xs">Role</TableHead>
                     <TableHead className="text-[10px] sm:text-xs">Created</TableHead>
                     <TableHead className="text-[10px] sm:text-xs">Last Sign In</TableHead>
                     <TableHead className="text-right text-[10px] sm:text-xs">Status</TableHead>
@@ -185,10 +229,38 @@ export default function UserManagementPage() {
                 <TableBody>
                   {users.map((u) => {
                     const confirmed = Boolean(u.email_confirmed_at);
+                    const isSuper = (u.email ?? '').toLowerCase() === SUPER_ADMIN_EMAIL;
+                    const resolvedRole: UserRole = isSuper ? 'super_admin' : (u.role === 'admin' ? 'admin' : 'user');
                     return (
                       <TableRow key={u.id}>
                         <TableCell className="text-xs sm:text-sm font-medium">
                           {u.email ?? '-'}
+                        </TableCell>
+                        <TableCell>
+                          {isSuper ? (
+                            <Badge className="text-[10px] gap-1 bg-accent/15 text-accent border-accent/30" variant="outline">
+                              <ShieldCheck className="w-3 h-3" />
+                              Super Admin
+                            </Badge>
+                          ) : canManageRoles ? (
+                            <Select
+                              value={resolvedRole}
+                              onValueChange={(v) => updateRole(u, v as 'admin' | 'user')}
+                              disabled={updatingRoleId === u.id}
+                            >
+                              <SelectTrigger className="h-7 w-[110px] text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="user">User</SelectItem>
+                                <SelectItem value="admin">Admin</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <Badge className="text-[10px]" variant={resolvedRole === 'admin' ? 'default' : 'outline'}>
+                              {getRoleLabel(resolvedRole)}
+                            </Badge>
+                          )}
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">
                           {formatDateTime(u.created_at)}

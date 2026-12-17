@@ -21,6 +21,7 @@ import UserManagementPage from "./pages/UserManagementPage";
 import ProductSearchPage from "./pages/ProductSearchPage";
 import AfterMarketOemPage from "./pages/AfterMarketOemPage";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { isAdmin } from "@/lib/roles";
 import { AIAssistant } from "./components/AIAssistant";
 
 const queryClient = new QueryClient();
@@ -37,8 +38,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 function RequireAdmin({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) return null;
-  const email = user?.email?.toLowerCase() ?? "";
-  if (email !== "budagbogor@gmail.com") return <Navigate to="/" replace />;
+  if (!isAdmin(user)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -80,13 +80,27 @@ const App = () => (
               <Route path="/historical" element={<HistoricalPage />} />
               <Route path="/product-search" element={<ProductSearchPage />} />
               <Route path="/aftermarket-oem" element={<AfterMarketOemPage />} />
-              <Route path="/upload" element={<UploadPage />} />
+              <Route
+                path="/upload"
+                element={
+                  <RequireAdmin>
+                    <UploadPage />
+                  </RequireAdmin>
+                }
+              />
               <Route path="/average-demand" element={<AverageDemandPage />} />
               <Route path="/inventory" element={<InventoryPage />} />
               <Route path="/stores" element={<StoresPage />} />
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/po-supplier" element={<POSupplierPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
+              <Route
+                path="/settings"
+                element={
+                  <RequireAdmin>
+                    <SettingsPage />
+                  </RequireAdmin>
+                }
+              />
               <Route path="/guide" element={<GuidePage />} />
               <Route
                 path="/user-management"
