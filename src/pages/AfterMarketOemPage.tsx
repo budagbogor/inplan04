@@ -1262,7 +1262,7 @@ export default function AfterMarketOemPage() {
             <table className="w-full text-xs sm:text-sm text-left border-collapse">
               <thead className="bg-muted/50 border-b">
                 <tr className="text-muted-foreground uppercase tracking-wider text-[10px] font-bold">
-                  <th className="px-4 py-3 min-w-[240px]">
+                  <th className="px-4 py-3 min-w-[210px]">
                     <div className="flex items-center gap-2 flex-wrap">
                       <ExcelColumnFilter
                         title="Part / SKU"
@@ -1298,7 +1298,7 @@ export default function AfterMarketOemPage() {
                       />
                     </div>
                   </th>
-                  <th className="px-4 py-3 text-center">
+                  <th className="px-3 py-3 text-center whitespace-nowrap">
                     <ExcelColumnFilter
                       title="Status"
                       options={movingOptions}
@@ -1306,7 +1306,7 @@ export default function AfterMarketOemPage() {
                       onChange={setMovingFilter}
                     />
                   </th>
-                  <th className="px-4 py-3 text-right">
+                  <th className="px-3 py-3 text-right whitespace-nowrap">
                     <ExcelColumnFilter
                       title="Avg Sales/Bln"
                       align="end"
@@ -1316,7 +1316,7 @@ export default function AfterMarketOemPage() {
                       className="ml-auto"
                     />
                   </th>
-                  <th className="px-4 py-3 text-right">
+                  <th className="px-3 py-3 text-right whitespace-nowrap">
                     <ExcelColumnFilter
                       title="Total SOH"
                       align="end"
@@ -1326,7 +1326,7 @@ export default function AfterMarketOemPage() {
                       className="ml-auto"
                     />
                   </th>
-                  <th className="px-4 py-3 text-right">
+                  <th className="px-3 py-3 text-right whitespace-nowrap">
                     <ExcelColumnFilter
                       title="Nilai Stok"
                       align="end"
@@ -1336,7 +1336,7 @@ export default function AfterMarketOemPage() {
                       className="ml-auto"
                     />
                   </th>
-                  <th className="px-4 py-3 min-w-[260px]">
+                  <th className="px-4 py-3 min-w-[320px]">
                     <ExcelColumnFilter
                       title="Lokasi Toko (SOH / Sales)"
                       options={storeFilterOptions}
@@ -1368,7 +1368,7 @@ export default function AfterMarketOemPage() {
                         className="hover:bg-muted/30 transition-colors align-top cursor-pointer"
                         onClick={() => setSelectedSku(sku)}
                       >
-                        <td className="px-4 py-3 min-w-[240px]">
+                        <td className="px-4 py-3 min-w-[210px]">
                           <div className="font-bold font-mono text-xs">{sku.kodeProduk}</div>
                           <div className="text-xs text-muted-foreground mt-0.5 whitespace-normal break-words">
                             {sku.namaPanjang}
@@ -1385,21 +1385,21 @@ export default function AfterMarketOemPage() {
                           </Badge>
                           <div className="text-[11px] text-muted-foreground mt-1">{sku.category || '-'}</div>
                         </td>
-                        <td className="px-4 py-3 text-center">
+                        <td className="px-3 py-3 text-center">
                           <Badge variant="outline" className={cn('text-[10px] px-1.5 py-0 font-bold uppercase', badge.color)}>
                             {badge.label}
                           </Badge>
                         </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-accent">
+                        <td className="px-3 py-3 text-right font-mono font-bold text-accent whitespace-nowrap">
                           {sku.avgMonthlySales.toLocaleString(undefined, { maximumFractionDigits: 1 })}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold">
+                        <td className="px-3 py-3 text-right font-mono font-bold whitespace-nowrap">
                           {sku.totalSoh.toLocaleString()}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs">
+                        <td className="px-3 py-3 text-right font-mono text-xs whitespace-nowrap">
                           {formatCurrency(totalValue)}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 min-w-[320px]">
                           {activeStores.length === 0 ? (
                             <span className="text-xs text-muted-foreground italic">Tidak ada stok di toko</span>
                           ) : (
@@ -1407,10 +1407,10 @@ export default function AfterMarketOemPage() {
                               {activeStores.map((st) => (
                                 <span
                                   key={st.kodeToko}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/60 border border-border/50 text-[11px]"
+                                  className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2 py-1 rounded-md bg-muted/60 border border-border/50 text-[11px] max-w-full"
                                 >
-                                  <span className="font-medium text-foreground">{st.namaToko || st.kodeToko}</span>
-                                  <span className="text-muted-foreground font-mono">
+                                  <span className="font-medium text-foreground break-words">{st.namaToko || st.kodeToko}</span>
+                                  <span className="text-muted-foreground font-mono whitespace-nowrap">
                                     ({st.soh.toLocaleString()} SOH{st.salesQty > 0 ? ` / ${st.salesQty.toLocaleString()} jual` : ''})
                                   </span>
                                 </span>
