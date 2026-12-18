@@ -1003,54 +1003,75 @@ export default function AfterMarketOemPage() {
       </Card>
 
       {/* KPI Ringkas */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        <Card className="p-4 border-border/50">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Total SKU</span>
-            <Package className="w-4 h-4 text-accent" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
+        <Card className="p-4 border-border/50 min-w-0 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>Total SKU</span>
+              <Package className="w-4 h-4 text-accent shrink-0" />
+            </div>
+            <div className="text-xl sm:text-2xl font-bold mt-1.5 tabular-nums">{kpis.totalSkus.toLocaleString()}</div>
           </div>
-          <div className="text-2xl font-bold mt-1">{kpis.totalSkus.toLocaleString()}</div>
-          <div className="text-[11px] text-muted-foreground mt-1">
+          <div className="text-[10.5px] text-muted-foreground mt-2 leading-snug">
             VF: {kpis.counts.very_fast} · F: {kpis.counts.fast} · M: {kpis.counts.medium} · S: {kpis.counts.slow} · D: {kpis.counts.dead}
           </div>
         </Card>
-        <Card className="p-4 border-border/50">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Total Stok (SOH)</span>
-            <Boxes className="w-4 h-4 text-blue-500" />
+        <Card className="p-4 border-border/50 min-w-0 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>Total Stok (SOH)</span>
+              <Boxes className="w-4 h-4 text-blue-500 shrink-0" />
+            </div>
+            <div className="text-xl sm:text-2xl font-bold mt-1.5 tabular-nums">{kpis.totalSoh.toLocaleString()}</div>
           </div>
-          <div className="text-2xl font-bold mt-1">{kpis.totalSoh.toLocaleString()}</div>
-          <div className="text-[11px] text-muted-foreground mt-1">Unit tersedia di toko</div>
+          <div className="text-[11px] text-muted-foreground mt-2">Unit tersedia di toko</div>
         </Card>
-        <Card className="p-4 border-border/50 min-w-0">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Nilai Stok (HPP)</span>
-            <DollarSign className="w-4 h-4 text-emerald-500 shrink-0" />
+        <Card className="p-4 border-border/50 min-w-0 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>Nilai Stok (HPP)</span>
+              <DollarSign className="w-4 h-4 text-emerald-500 shrink-0" />
+            </div>
+            <div className="text-base sm:text-lg xl:text-[19px] 2xl:text-xl font-bold mt-1.5 whitespace-nowrap tabular-nums">
+              {formatCurrency(kpis.totalValue)}
+            </div>
           </div>
-          <div className="text-lg sm:text-xl xl:text-2xl font-bold mt-1 break-words">{formatCurrency(kpis.totalValue)}</div>
-          <div className="text-[11px] text-muted-foreground mt-1">Total valuasi stok</div>
+          <div className="text-[11px] text-muted-foreground mt-2">Total valuasi stok</div>
         </Card>
-        <Card className="p-4 border-border/50 min-w-0">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Total Qty Penjualan</span>
-            <TrendingUp className="w-4 h-4 text-amber-500 shrink-0" />
+        <Card className="p-4 border-border/50 min-w-0 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>Total Qty Penjualan</span>
+              <TrendingUp className="w-4 h-4 text-amber-500 shrink-0" />
+            </div>
+            <div className="text-xl sm:text-2xl font-bold mt-1.5 whitespace-nowrap tabular-nums">
+              {periodKpis.totalQty.toLocaleString()} unit
+            </div>
           </div>
-          <div className="text-xl sm:text-2xl font-bold mt-1">{periodKpis.totalQty.toLocaleString()} unit</div>
-          <div className="text-[11px] text-muted-foreground mt-1">
+          <div className="text-[11px] text-muted-foreground mt-2 leading-snug">
             {periodKpis.txCount.toLocaleString()} transaksi
             {salesHistoryPeriods.length > 1 && ` · ${salesHistoryPeriods.length} bln: ${kpis.totalQtySold.toLocaleString()} unit`}
           </div>
         </Card>
-        <Card className="p-4 border-accent/40 bg-accent/5 sm:col-span-2 lg:col-span-1 min-w-0">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-semibold text-foreground">Total Revenue PartShop</span>
-            <DollarSign className="w-4 h-4 text-accent shrink-0" />
+        <Card className="p-4 border-accent/40 bg-accent/5 sm:col-span-2 lg:col-span-1 min-w-0 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground">Total Revenue PartShop</span>
+              <DollarSign className="w-4 h-4 text-accent shrink-0" />
+            </div>
+            <div className="text-base sm:text-lg xl:text-[19px] 2xl:text-xl font-bold text-accent mt-1.5 whitespace-nowrap tabular-nums">
+              {formatCurrency(periodKpis.totalRevenue)}
+            </div>
           </div>
-          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-accent mt-1 break-words">{formatCurrency(periodKpis.totalRevenue)}</div>
-          <div className="text-[11px] text-muted-foreground mt-1 break-words">
-            {brandTab === 'ALL'
-              ? `AM: ${formatCurrency(periodKpis.afterMarketRevenue)} · OEM: ${formatCurrency(periodKpis.oemRevenue)}`
-              : `Khusus brand ${brandTab} (periode terpilih)`}
+          <div className="text-[11px] text-muted-foreground mt-2 leading-snug">
+            {brandTab === 'ALL' ? (
+              <div className="flex flex-col gap-0.5">
+                <span className="whitespace-nowrap">AM: {formatCurrency(periodKpis.afterMarketRevenue)}</span>
+                <span className="whitespace-nowrap">OEM: {formatCurrency(periodKpis.oemRevenue)}</span>
+              </div>
+            ) : (
+              <span>Khusus brand {brandTab} (periode terpilih)</span>
+            )}
           </div>
         </Card>
       </div>
