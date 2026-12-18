@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Package, TrendingUp, DollarSign, BarChart3, Boxes, Tags, CheckCircle, Warehouse } from 'lucide-react';
+import { Package, TrendingUp, DollarSign, BarChart3, Boxes, Tags, CheckCircle, Warehouse, Store } from 'lucide-react';
 import { StatCard } from '@/components/StatCard';
 import { PageHeader } from '@/components/PageHeader';
 import { getSalesDataForPeriods, getSalesDataWithHistory, getSOHDataForPeriods, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
@@ -50,32 +50,57 @@ export default function DashboardPage() {
     });
   }, [selectedPeriods, availablePeriods.length]);
 
-  const skuSummaries = useMemo(() => getSkuSummaries(rollingSales, soh), [rollingSales, soh]);
+  const storeList = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of soh) if (r.kodeToko) map.set(r.kodeToko, r.namaToko || r.kodeToko);
+    for (const s of sales) if (s.kodeToko && !map.has(s.kodeToko)) map.set(s.kodeToko, s.namaToko || s.kodeToko);
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [soh, sales]);
 
-  const totalRevenue = sales.reduce((sum, s) => sum + s.subtotal, 0);
-  const totalItems = sales.reduce((sum, s) => sum + s.qty, 0);
-  const uniqueTransactions = new Set(sales.map(s => s.nomorTransaksi)).size;
-  const uniqueStores = new Set(sales.map(s => s.kodeToko)).size;
+  useEffect(() => {
+    if (selectedStore !== 'all' && storeList.length > 0 && !storeList.some(([kode]) => kode === selectedStore)) {
+      setSelectedStore('all');
+    }
+  }, [storeList, selectedStore]);
 
-  const totalInventoryValue = useMemo(() => soh.reduce((sum, r) => sum + r.valueStock, 0), [soh]);
-  const totalUniqueSku = useMemo(() => new Set(soh.map(r => r.kodeProduk)).size, [soh]);
+  const scopedSales = useMemo(
+    () => (selectedStore === 'all' ? sales : sales.filter(s => s.kodeToko === selectedStore)),
+    [sales, selectedStore]
+  );
+  const scopedRollingSales = useMemo(
+    () => (selectedStore === 'all' ? rollingSales : rollingSales.filter(s => s.kodeToko === selectedStore)),
+    [rollingSales, selectedStore]
+  );
+  const scopedSoh = useMemo(
+    () => (selectedStore === 'all' ? soh : soh.filter(r => r.kodeToko === selectedStore)),
+    [soh, selectedStore]
+  );
+
+  const selectedStoreName = useMemo(() => {
+    if (selectedStore === 'all') return 'Semua Toko';
+    return storeList.find(([kode]) => kode === selectedStore)?.[1] || selectedStore;
+  }, [selectedStore, storeList]);
+
+  const skuSummaries = useMemo(() => getSkuSummaries(scopedRollingSales, scopedSoh), [scopedRollingSales, scopedSoh]);
+
+  const totalRevenue = scopedSales.reduce((sum, s) => sum + s.subtotal, 0);
+  const totalItems = scopedSales.reduce((sum, s) => sum + s.qty, 0);
+  const uniqueTransactions = new Set(scopedSales.map(s => s.nomorTransaksi)).size;
+  const uniqueStores = new Set(scopedSales.map(s => s.kodeToko)).size;
+
+  const totalInventoryValue = useMemo(() => scopedSoh.reduce((sum, r) => sum + r.valueStock, 0), [scopedSoh]);
+  const totalUniqueSku = useMemo(() => new Set(scopedSoh.map(r => r.kodeProduk)).size, [scopedSoh]);
   const totalActiveSku = useMemo(() => {
     const activeSkus = new Set<string>();
-    for (const r of soh) {
+    for (const r of scopedSoh) {
       if (r.soh > 0) activeSkus.add(r.kodeProduk);
     }
     return activeSkus.size;
-  }, [soh]);
-  const storeList = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const r of soh) map.set(r.kodeToko, r.namaToko);
-    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
-  }, [soh]);
+  }, [scopedSoh]);
 
   const skuPerTag = useMemo(() => {
-    const filtered = selectedStore === 'all' ? soh : soh.filter(r => r.kodeToko === selectedStore);
     const tagMap = new Map<string, Set<string>>();
-    for (const r of filtered) {
+    for (const r of scopedSoh) {
       const tag = r.tagProduk || 'Tanpa Tag';
       if (!tagMap.has(tag)) tagMap.set(tag, new Set());
       tagMap.get(tag)!.add(r.kodeProduk);
@@ -88,7 +113,7 @@ export default function DashboardPage() {
         percentage: totalTagCount > 0 ? (skus.size / totalTagCount) * 100 : 0
       }))
       .sort((a, b) => b.count - a.count);
-  }, [soh, selectedStore]);
+  }, [scopedSoh]);
 
   const currentPeriodName = useMemo(() => {
     if (selectedPeriods.length === 0) return 'Semua Periode';
@@ -119,10 +144,36 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Dashboard" description="Ringkasan penjualan dan inventori nasional">
+      <PageHeader
+        title="Dashboard"
+        description={
+          selectedStore === 'all'
+            ? 'Ringkasan penjualan dan inventori nasional'
+            : `Ringkasan penjualan dan inventori — ${selectedStoreName}`
+        }
+      >
+        {storeList.length > 0 && (
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Toko:</span>
+            <Select value={selectedStore} onValueChange={setSelectedStore}>
+              <SelectTrigger className="w-full sm:w-[210px] h-9 bg-background/80">
+                <Store className="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" />
+                <SelectValue placeholder="Semua Toko" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua Toko (Nasional)</SelectItem>
+                {storeList.map(([kode, nama]) => (
+                  <SelectItem key={kode} value={kode}>
+                    <span className="truncate">{nama}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         {availablePeriods.length > 0 && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Periode:</span>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Periode:</span>
             <PeriodMultiSelect
               availablePeriods={availablePeriods}
               selectedPeriods={selectedPeriods}
@@ -144,12 +195,17 @@ export default function DashboardPage() {
           <StatCard title="Transaksi" value={formatNumber(uniqueTransactions)} subtitle={`Periode: ${currentPeriodName}`} icon={BarChart3} />
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
-          <StatCard title="Toko Aktif" value={formatNumber(uniqueStores)} subtitle={`Periode: ${currentPeriodName} • nasional`} icon={Package} />
+          <StatCard
+            title="Toko Aktif"
+            value={formatNumber(uniqueStores)}
+            subtitle={`Periode: ${currentPeriodName} • ${selectedStore === 'all' ? 'nasional' : selectedStoreName}`}
+            icon={Package}
+          />
         </motion.div>
       </div>
 
       {/* Inventory Stats */}
-      {soh.length > 0 && (
+      {scopedSoh.length > 0 && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
             <StatCard title="Nilai Inventory (HPP)" value={formatCurrency(totalInventoryValue)} subtitle={`Periode: ${currentPeriodName}`} icon={Warehouse} variant="warning" />
@@ -169,24 +225,11 @@ export default function DashboardPage() {
       {/* SKU per Tag breakdown */}
       {skuPerTag.length > 0 && (
         <div className="bg-card rounded-xl border shadow-card">
-          <div className="px-4 sm:px-5 py-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="px-4 sm:px-5 py-4 border-b">
             <div>
               <h2 className="text-sm font-semibold text-foreground">Distribusi SKU per Tag Produk</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Jumlah SKU unik untuk setiap tag produk (kolom Tag Produk pada file SOH)</p>
             </div>
-            <Select value={selectedStore} onValueChange={setSelectedStore}>
-              <SelectTrigger className="w-full sm:w-[220px] h-8 text-xs">
-                <SelectValue placeholder="Semua Toko" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua Toko</SelectItem>
-                {storeList.map(([kode, nama]) => (
-                  <SelectItem key={kode} value={kode}>
-                    <span className="truncate">{nama}</span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
           <div className="p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2 sm:gap-3">
             {skuPerTag.map((item, i) => (
@@ -209,7 +252,7 @@ export default function DashboardPage() {
       )}
 
       {/* Demand vs SOH Chart */}
-      {soh.length > 0 && <DemandVsStockChart soh={soh} />}
+      {scopedSoh.length > 0 && <DemandVsStockChart soh={scopedSoh} />}
 
       {/* Top SKU */}
       <div className="bg-card rounded-xl border shadow-card">

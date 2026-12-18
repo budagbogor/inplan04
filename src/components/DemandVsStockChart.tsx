@@ -1,6 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Line, ComposedChart } from 'recharts';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatNumber } from '@/lib/dataStore';
 import type { SOHRecord } from '@/lib/types';
 
@@ -9,19 +8,12 @@ interface Props {
 }
 
 export function DemandVsStockChart({ soh }: Props) {
-  const [selectedStore, setSelectedStore] = useState<string>('all');
   const avgDemandColor = 'hsl(var(--chart-2))';
   const sohColor = 'hsl(var(--chart-1))';
   const maxStockColor = 'hsl(var(--destructive))';
 
-  const storeList = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const r of soh) map.set(r.kodeToko, r.namaToko);
-    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
-  }, [soh]);
-
   const chartData = useMemo(() => {
-    const filtered = selectedStore === 'all' ? soh : soh.filter(r => r.kodeToko === selectedStore);
+    const filtered = soh;
 
     // Aggregate per SKU
     const skuMap = new Map<string, {
@@ -61,30 +53,17 @@ export function DemandVsStockChart({ soh }: Props) {
       }))
       .sort((a, b) => b.avgDemand - a.avgDemand)
       .slice(0, 50);
-  }, [soh, selectedStore]);
+  }, [soh]);
 
   if (soh.length === 0) return null;
 
   return (
     <div className="bg-card rounded-xl border shadow-card">
-      <div className="px-4 sm:px-5 py-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="px-4 sm:px-5 py-4 border-b">
         <div>
           <h2 className="text-sm font-semibold text-foreground">Top 50 SKU: Avg Demand vs Stock on Hand</h2>
           <p className="text-xs text-muted-foreground mt-0.5">Perbandingan rata-rata permintaan dengan stok tersedia, termasuk DSI</p>
         </div>
-        <Select value={selectedStore} onValueChange={setSelectedStore}>
-          <SelectTrigger className="w-full sm:w-[220px] h-8 text-xs">
-            <SelectValue placeholder="Semua Toko" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua Toko (Total)</SelectItem>
-            {storeList.map(([kode, nama]) => (
-              <SelectItem key={kode} value={kode}>
-                <span className="truncate">{nama}</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
       <div className="p-4 sm:p-5">
         <div className="w-full" style={{ height: Math.max(400, chartData.length * 18 + 80) }}>
