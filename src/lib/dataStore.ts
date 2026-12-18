@@ -1,4 +1,4 @@
-import ExcelJS from 'exceljs';
+import type ExcelJS from 'exceljs';
 import { parse, format, isValid } from 'date-fns';
 import { SalesRecord, SOHRecord, SkuSummary, UploadedFile, HistoricalSnapshot } from './types';
 import { supabase } from './supabase';
@@ -232,6 +232,7 @@ export function normalizeProductCode(value: unknown): string {
 
 // Parse sales Excel
 export async function parseSalesExcel(file: File): Promise<SalesRecord[]> {
+  const { default: ExcelJS } = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   const data = await file.arrayBuffer();
   await workbook.xlsx.load(data);
@@ -291,6 +292,7 @@ export async function parseSalesExcel(file: File): Promise<SalesRecord[]> {
 
 // Parse SOH Excel - robust header matching
 export async function parseSOHExcel(file: File): Promise<SOHRecord[]> {
+  const { default: ExcelJS } = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   const data = await file.arrayBuffer();
   await workbook.xlsx.load(data);
@@ -1016,38 +1018,65 @@ export async function generateMonthlySnapshot(period: string): Promise<Omit<Hist
   // 3. ITO = COGS / Avg Stock
   const ito = avgStockValue > 0 ? totalCogs / avgStockValue : 0;
 
+  const countMovingClasses = (list: SkuSummary[]) => {
+    const counts = { veryFast: 0, fast: 0, medium: 0, slow: 0, dead: 0 };
+    for (const s of list) {
+      if (s.movingClass === 'very_fast') counts.veryFast++;
+      else if (s.movingClass === 'fast') counts.fast++;
+      else if (s.movingClass === 'medium') counts.medium++;
+      else if (s.movingClass === 'slow') counts.slow++;
+      else counts.dead++;
+    }
+    return counts;
+  };
+
   // 4. Moving Counts
   const summaries = getSkuSummaries(sales, soh);
-  const movingCounts = {
-    veryFast: summaries.filter(s => s.movingClass === 'very_fast').length,
-    fast: summaries.filter(s => s.movingClass === 'fast').length,
-    medium: summaries.filter(s => s.movingClass === 'medium').length,
-    slow: summaries.filter(s => s.movingClass === 'slow').length,
-    dead: summaries.filter(s => s.movingClass === 'dead').length,
-  };
+  const movingCounts = countMovingClasses(summaries);
 
   // 5. Stock Efficiency
   const totalSkus = summaries.length;
-  const overstockCount = summaries.filter(s => s.movingClass === 'dead' || s.movingClass === 'slow').length;
+  const overstockCount = movingCounts.dead + movingCounts.slow;
   const stockEfficiency = totalSkus > 0 ? ((totalSkus - overstockCount) / totalSkus) * 100 : 0;
 
-  // 6. Calculate Per-Store Metrics (using namaToko as key for readable dropdown)
+  // 6. Calculate Per-Store Metrics (O(N) pre-grouping per store instead of O(stores * N) filters)
   const storeData: Omit<HistoricalSnapshot, 'id' | 'createdAt' | 'period'>['storeData'] = {};
-  
-  // Build kode -> nama mapping from SOH data
   const kodeToNama = new Map<string, string>();
-  soh.forEach(s => kodeToNama.set(s.kodeToko, s.namaToko));
-  // Fallback for sales if not in SOH
-  sales.forEach(s => { if (!kodeToNama.has(s.kodeToko)) kodeToNama.set(s.kodeToko, s.namaToko || s.kodeToko); });
+  const salesByStore = new Map<string, SalesRecord[]>();
+  const sohByStore = new Map<string, SOHRecord[]>();
+  const prevSohByStore = new Map<string, SOHRecord[]>();
 
-  // Get all unique store codes
-  const storeCodes = Array.from(new Set([...sales.map(s => s.kodeToko), ...soh.map(s => s.kodeToko)]));
-  
+  for (const s of soh) {
+    if (s.kodeToko) {
+      kodeToNama.set(s.kodeToko, s.namaToko);
+      const arr = sohByStore.get(s.kodeToko);
+      if (arr) arr.push(s);
+      else sohByStore.set(s.kodeToko, [s]);
+    }
+  }
+  for (const s of sales) {
+    if (s.kodeToko) {
+      if (!kodeToNama.has(s.kodeToko)) kodeToNama.set(s.kodeToko, s.namaToko || s.kodeToko);
+      const arr = salesByStore.get(s.kodeToko);
+      if (arr) arr.push(s);
+      else salesByStore.set(s.kodeToko, [s]);
+    }
+  }
+  for (const s of prevSoh) {
+    if (s.kodeToko) {
+      const arr = prevSohByStore.get(s.kodeToko);
+      if (arr) arr.push(s);
+      else prevSohByStore.set(s.kodeToko, [s]);
+    }
+  }
+
+  const storeCodes = Array.from(new Set([...salesByStore.keys(), ...sohByStore.keys()]));
+
   for (const storeCode of storeCodes) {
     const storeName = kodeToNama.get(storeCode) || storeCode;
-    const storeSales = sales.filter(s => s.kodeToko === storeCode);
-    const storeSoh = soh.filter(s => s.kodeToko === storeCode);
-    const storePrevSoh = prevSoh.filter(s => s.kodeToko === storeCode);
+    const storeSales = salesByStore.get(storeCode) ?? [];
+    const storeSoh = sohByStore.get(storeCode) ?? [];
+    const storePrevSoh = prevSohByStore.get(storeCode) ?? [];
 
     const sTotalCogs = storeSales.reduce((sum, r) => sum + (r.qty * (r.hpp || 0)), 0);
     const sTotalRev = storeSales.reduce((sum, r) => sum + r.subtotal, 0);
@@ -1061,16 +1090,9 @@ export async function generateMonthlySnapshot(period: string): Promise<Omit<Hist
     const sIto = sAvgStock > 0 ? sTotalCogs / sAvgStock : 0;
 
     const sSummaries = getSkuSummaries(storeSales, storeSoh);
-    const sMovingCounts = {
-      veryFast: sSummaries.filter(s => s.movingClass === 'very_fast').length,
-      fast: sSummaries.filter(s => s.movingClass === 'fast').length,
-      medium: sSummaries.filter(s => s.movingClass === 'medium').length,
-      slow: sSummaries.filter(s => s.movingClass === 'slow').length,
-      dead: sSummaries.filter(s => s.movingClass === 'dead').length,
-    };
-
+    const sMovingCounts = countMovingClasses(sSummaries);
     const sTotalSkus = sSummaries.length;
-    const sOverstock = sSummaries.filter(s => s.movingClass === 'dead' || s.movingClass === 'slow').length;
+    const sOverstock = sMovingCounts.dead + sMovingCounts.slow;
     const sEfficiency = sTotalSkus > 0 ? ((sTotalSkus - sOverstock) / sTotalSkus) * 100 : 0;
 
     storeData[storeName] = {

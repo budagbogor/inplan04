@@ -134,6 +134,8 @@ export default function AfterMarketOemPage() {
   const [storeFilter, setStoreFilter] = useState<string[] | null>(null);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc' | null>(null);
+  const [visiblePartCount, setVisiblePartCount] = useState<number>(100);
+  const [visiblePartSalesCount, setVisiblePartSalesCount] = useState<number>(100);
 
   const [selectedSku, setSelectedSku] = useState<SkuSummary | null>(null);
 
@@ -881,6 +883,14 @@ export default function AfterMarketOemPage() {
     setVehicleSortDir('desc');
   };
 
+  useEffect(() => {
+    setVisiblePartCount(100);
+  }, [brandTab, selectedStore, searchQuery, skuFilter, brandFilter, categoryFilter, tagFilter, movingFilter, storeFilter, sortKey, sortDir]);
+
+  useEffect(() => {
+    setVisiblePartSalesCount(100);
+  }, [brandTab, selectedStore, partSalesSearch, partSalesSkuFilter, partSalesBrandFilter, partSalesCatFilter, partSalesSortKey, partSalesSortDir]);
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
@@ -1282,7 +1292,7 @@ export default function AfterMarketOemPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredSkus.map((sku) => {
+                  filteredSkus.slice(0, visiblePartCount).map((sku) => {
                     const activeStores = sku.storeDetails
                       .filter((d) => d.soh > 0 || d.salesQty > 0)
                       .sort((a, b) => b.soh - a.soh || b.salesQty - a.salesQty);
@@ -1351,6 +1361,26 @@ export default function AfterMarketOemPage() {
                 )}
               </tbody>
             </table>
+            {filteredSkus.length > visiblePartCount && (
+              <div className="flex items-center justify-center gap-2 py-3 px-4 border-t bg-muted/10">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setVisiblePartCount((c) => c + 100)}
+                >
+                  Tampilkan 100 lagi ({filteredSkus.length - visiblePartCount} tersisa)
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setVisiblePartCount(filteredSkus.length)}
+                >
+                  Tampilkan Semua ({filteredSkus.length})
+                </Button>
+              </div>
+            )}
           </div>
           ) : viewMode === 'partshop' ? (
           <div className="overflow-x-auto">
@@ -1598,7 +1628,7 @@ export default function AfterMarketOemPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredPartSales.map((p, idx) => (
+                  filteredPartSales.slice(0, visiblePartSalesCount).map((p, idx) => (
                     <tr
                       key={p.kodeProduk}
                       className="hover:bg-muted/30 transition-colors cursor-pointer"
@@ -1639,6 +1669,26 @@ export default function AfterMarketOemPage() {
                 )}
               </tbody>
             </table>
+            {filteredPartSales.length > visiblePartSalesCount && (
+              <div className="flex items-center justify-center gap-2 py-3 px-4 border-t bg-muted/10">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setVisiblePartSalesCount((c) => c + 100)}
+                >
+                  Tampilkan 100 lagi ({filteredPartSales.length - visiblePartSalesCount} tersisa)
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setVisiblePartSalesCount(filteredPartSales.length)}
+                >
+                  Tampilkan Semua ({filteredPartSales.length})
+                </Button>
+              </div>
+            )}
           </div>
           ) : (
           <div className="overflow-x-auto">

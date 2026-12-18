@@ -861,6 +861,11 @@ function StockTable({ skus, onRowClick }: { skus: SkuSummary[]; onRowClick: (sku
   const [colStoreFilter, setColStoreFilter] = useState<string>('all');
   const [colSalesFilter, setColSalesFilter] = useState<string>('all');
   const [colSohFilter, setColSohFilter] = useState<string>('all');
+  const [visibleCount, setVisibleCount] = useState<number>(100);
+
+  useEffect(() => {
+    setVisibleCount(100);
+  }, [skus, sortKey, sortDir, colDetailFilter, colBrandCatFilter, colStoreFilter, colSalesFilter, colSohFilter]);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -1073,7 +1078,7 @@ function StockTable({ skus, onRowClick }: { skus: SkuSummary[]; onRowClick: (sku
                 </button>
               </td>
             </tr>
-          ) : processedSkus.map((s) => (
+          ) : processedSkus.slice(0, visibleCount).map((s) => (
             <tr 
               key={s.kodeProduk} 
               className="hover:bg-muted/20 transition-colors group cursor-pointer"
@@ -1124,6 +1129,26 @@ function StockTable({ skus, onRowClick }: { skus: SkuSummary[]; onRowClick: (sku
           ))}
         </tbody>
       </table>
+      {processedSkus.length > visibleCount && (
+        <div className="flex items-center justify-center gap-2 py-3 px-4 border-t bg-muted/10">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setVisibleCount((c) => c + 100)}
+          >
+            Tampilkan 100 lagi ({processedSkus.length - visibleCount} tersisa)
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setVisibleCount(processedSkus.length)}
+          >
+            Tampilkan Semua ({processedSkus.length})
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
