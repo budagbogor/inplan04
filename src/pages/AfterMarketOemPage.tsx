@@ -242,8 +242,34 @@ export default function AfterMarketOemPage() {
     const scopedSoh = selectedStore === 'all'
       ? rawSoh
       : rawSoh.filter((s) => s.kodeToko === selectedStore);
-    return getSkuSummaries(scopedSales, scopedSoh);
-  }, [rawSales, rawSoh, selectedStore]);
+    const scopedPeriodSales = selectedStore === 'all'
+      ? periodSales
+      : periodSales.filter((s) => s.kodeToko === selectedStore);
+
+    // Peta qty penjualan murni sesuai periode terpilih (bukan rolling 3 bulan) per SKU & toko
+    const periodQtyBySkuStore = new Map<string, Map<string, number>>();
+    for (const s of scopedPeriodSales) {
+      let storeMap = periodQtyBySkuStore.get(s.kodeProduk);
+      if (!storeMap) {
+        storeMap = new Map<string, number>();
+        periodQtyBySkuStore.set(s.kodeProduk, storeMap);
+      }
+      storeMap.set(s.kodeToko, (storeMap.get(s.kodeToko) || 0) + s.qty);
+    }
+
+    // Avg/Bln dan Status moving tetap menggunakan rolling 3 bulan agar klasifikasi akurat,
+    // sementara salesQty per toko disesuaikan murni ke periode terpilih di pojok atas.
+    return getSkuSummaries(scopedSales, scopedSoh).map((sku) => {
+      const storeMap = periodQtyBySkuStore.get(sku.kodeProduk);
+      return {
+        ...sku,
+        storeDetails: sku.storeDetails.map((d) => ({
+          ...d,
+          salesQty: storeMap?.get(d.kodeToko) ?? 0,
+        })),
+      };
+    });
+  }, [rawSales, periodSales, rawSoh, selectedStore]);
 
   const tabSkus = useMemo(() => {
     if (brandTab === 'ALL') return skuSummaries;
@@ -2035,7 +2061,7 @@ export default function AfterMarketOemPage() {
                   <th className="px-4 py-3">Kode / Nama Toko</th>
                   <th className="px-4 py-3 text-center">Status</th>
                   <th className="px-4 py-3 text-right">Stok (SOH)</th>
-                  <th className="px-4 py-3 text-right">Penjualan Qty</th>
+                  <th className="px-4 py-3 text-right">Penjualan Qty (Periode)</th>
                   <th className="px-4 py-3 text-right">Nilai Stok (HPP)</th>
                 </tr>
               </thead>
