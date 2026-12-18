@@ -115,6 +115,10 @@ const MOVING_LABELS: Record<SkuSummary['movingClass'], { label: string; color: s
 export default function AfterMarketOemPage() {
   const [rawSales, setRawSales] = useState<SalesRecord[]>([]);
   const [periodSales, setPeriodSales] = useState<SalesRecord[]>([]);
+  const [allPeriodRevenue, setAllPeriodRevenue] = useState<{ total: number; byStore: Record<string, number> }>({
+    total: 0,
+    byStore: {},
+  });
   const [rawSoh, setRawSoh] = useState<SOHRecord[]>([]);
   const [salesHistoryPeriods, setSalesHistoryPeriods] = useState<string[]>([]);
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
@@ -189,15 +193,25 @@ export default function AfterMarketOemPage() {
         const activeSales = filterByActiveStores(salesRes.sales, undefined, {
           ignoreBrands: [...SPECIAL_BRAND_GROUPS],
         }).filter((r) => isSpecialBrand(r.brand));
-        const activeDirectSales = filterByActiveStores(directSales, undefined, {
+        const activeAllDirectSales = filterByActiveStores(directSales, undefined, {
           ignoreBrands: [...SPECIAL_BRAND_GROUPS],
-        }).filter((r) => isSpecialBrand(r.brand));
+        });
+        let allRevTotal = 0;
+        const allRevByStore: Record<string, number> = {};
+        for (const r of activeAllDirectSales) {
+          allRevTotal += r.subtotal;
+          if (r.kodeToko) {
+            allRevByStore[r.kodeToko] = (allRevByStore[r.kodeToko] || 0) + r.subtotal;
+          }
+        }
+        const activeDirectSales = activeAllDirectSales.filter((r) => isSpecialBrand(r.brand));
         const activeSoh = filterByActiveStores(soh, undefined, {
           ignoreBrands: [...SPECIAL_BRAND_GROUPS],
         }).filter((r) => isSpecialBrand(r.brand));
 
         setRawSales(activeSales);
         setPeriodSales(activeDirectSales);
+        setAllPeriodRevenue({ total: allRevTotal, byStore: allRevByStore });
         setRawSoh(activeSoh);
         setSalesHistoryPeriods(salesRes.usedPeriods);
         setLoading(false);
@@ -283,14 +297,23 @@ export default function AfterMarketOemPage() {
       else if (b === 'OEM') oemRevenue += s.subtotal;
     }
 
+    const totalAllSalesRevenue =
+      selectedStore === 'all'
+        ? allPeriodRevenue.total
+        : (allPeriodRevenue.byStore[selectedStore] || 0);
+    const contributionPct =
+      totalAllSalesRevenue > 0 ? (totalRevenue / totalAllSalesRevenue) * 100 : 0;
+
     return {
       totalQty,
       totalRevenue,
       afterMarketRevenue,
       oemRevenue,
       txCount: txns.size,
+      totalAllSalesRevenue,
+      contributionPct,
     };
-  }, [periodSales, selectedStore, brandTab]);
+  }, [periodSales, allPeriodRevenue, selectedStore, brandTab]);
 
   // Options for Excel-style column filters
   const skuOptions = useMemo(
@@ -998,6 +1021,17 @@ export default function AfterMarketOemPage() {
             </div>
             <div className="text-base sm:text-lg xl:text-[19px] 2xl:text-xl font-bold text-accent mt-1.5 whitespace-nowrap tabular-nums">
               {formatCurrency(periodKpis.totalRevenue)}
+            </div>
+            <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+              <Badge
+                variant="outline"
+                title={`Total Sales Revenue: ${formatCurrency(periodKpis.totalAllSalesRevenue)}`}
+                className="text-[10.5px] font-semibold px-1.5 py-0 border-accent/40 bg-accent/10 text-accent tabular-nums whitespace-nowrap"
+              >
+                {periodKpis.contributionPct > 0 && periodKpis.contributionPct < 1
+                  ? periodKpis.contributionPct.toFixed(2)
+                  : periodKpis.contributionPct.toFixed(1)}% dari Total Sales
+              </Badge>
             </div>
           </div>
           <div className="text-[11px] text-muted-foreground mt-2 leading-snug">
