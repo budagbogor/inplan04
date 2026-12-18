@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth';
 import { toast } from 'sonner';
 import logoImg from '@/assets/logo.png';
+import loginBgImg from '@/assets/login-bg.webp';
 
 type LocationState = { from?: { pathname: string } } | null;
 
@@ -22,6 +23,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   if (!loading && user) {
@@ -43,67 +45,97 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full futuristic-surface relative overflow-hidden flex items-center justify-center p-4 sm:p-6">
-      <div className="relative z-10 w-full max-w-md">
-        <Card className="shadow-card border-border/60 backdrop-blur supports-[backdrop-filter]:bg-card/90">
-          <CardHeader className="space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-xl bg-primary/10 border border-border/60 flex items-center justify-center overflow-hidden">
-                <img src={logoImg} alt="Logo" className="h-9 w-9 object-contain" />
-              </div>
-              <div className="min-w-0">
-                <CardTitle className="text-lg leading-tight">Mobeng Inventory Planner</CardTitle>
-                <CardDescription className="leading-snug">
-                  Masuk untuk mengakses dashboard, analisa, dan pengaturan.
-                </CardDescription>
-              </div>
+    <div
+      className="min-h-screen w-full relative overflow-hidden flex items-center justify-center p-4 sm:p-6 bg-slate-950 bg-cover bg-center bg-no-repeat"
+      style={{ backgroundImage: `url(${loginBgImg})` }}
+    >
+      {/* Subtle dark overlay for contrast */}
+      <div className="absolute inset-0 bg-slate-950/45" />
+
+      <div className="relative z-10 w-full max-w-[420px]">
+        <div className="rounded-2xl border border-cyan-300/25 bg-slate-950/45 backdrop-blur-md shadow-[0_12px_48px_rgba(0,0,0,0.55)] p-6 sm:p-8 text-white">
+          <div className="flex flex-col items-center text-center mb-6">
+            <div className="h-14 w-14 rounded-2xl bg-sky-500/90 border border-white/25 shadow-lg flex items-center justify-center overflow-hidden mb-3">
+              <img src={logoImg} alt="Mobeng Logo" className="h-10 w-10 object-contain" />
             </div>
-          </CardHeader>
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-wide text-white uppercase">
+              Mobeng Inventory
+            </h1>
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-cyan-300 uppercase mt-1">
+              Inventory Planner &amp; Analytics System
+            </p>
+          </div>
 
-          <CardContent>
-            <form onSubmit={onSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="nama@perusahaan.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={submitting || loading}
-                  required
-                />
-              </div>
+          <div className="mb-5">
+            <h2 className="text-base font-bold text-white">Masuk ke Akun</h2>
+            <p className="text-xs text-slate-300/85 mt-0.5">
+              Masukkan email dan password Anda untuk melanjutkan
+            </p>
+          </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
+          <form onSubmit={onSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="email" className="text-[11px] font-semibold uppercase tracking-wider text-slate-200/90">
+                Email
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                placeholder="nama@perusahaan.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={submitting || loading}
+                required
+                className="h-10 bg-slate-950/65 border-slate-300/25 text-white placeholder:text-slate-400 focus-visible:ring-cyan-400/60 focus-visible:border-cyan-400/60"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="password" className="text-[11px] font-semibold uppercase tracking-wider text-slate-200/90">
+                Password
+              </Label>
+              <div className="relative">
                 <Input
                   id="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={submitting || loading}
                   required
+                  className="h-10 pr-10 bg-slate-950/65 border-slate-300/25 text-white placeholder:text-slate-400 focus-visible:ring-cyan-400/60 focus-visible:border-cyan-400/60"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300/70 hover:text-white transition-colors"
+                  tabIndex={-1}
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
+            </div>
 
-              <Button
-                type="submit"
-                className={cn("w-full", submitting && "opacity-90")}
-                disabled={submitting || loading}
-              >
-                {submitting ? 'Memproses...' : 'Masuk'}
-              </Button>
+            <Button
+              type="submit"
+              className={cn(
+                'w-full h-10 mt-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold tracking-wider uppercase shadow-lg shadow-emerald-500/20',
+                submitting && 'opacity-90'
+              )}
+              disabled={submitting || loading}
+            >
+              {submitting ? 'Memproses...' : 'Masuk'}
+            </Button>
+          </form>
 
-              <div className="text-xs text-muted-foreground leading-relaxed">
-                Data upload besar tersimpan lokal di perangkat ini (IndexedDB). Pastikan menggunakan perangkat yang sama untuk melihat data upload yang sama.
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+          <div className="mt-6 flex items-center justify-center gap-1.5 text-[10px] tracking-[0.18em] text-slate-300/70 uppercase">
+            <ShieldCheck className="w-3.5 h-3.5 text-cyan-300/80" />
+            <span>Encrypted Session Protocol</span>
+          </div>
+        </div>
       </div>
     </div>
   );
