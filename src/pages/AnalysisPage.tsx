@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import {
   Activity, AlertTriangle, TrendingDown, Package, BarChart3,
   ChevronDown, ChevronUp, Search, Gauge, ShieldCheck, PackageX,
-  LayoutGrid, Calendar, TrendingUp, ShieldAlert, ChevronRight, Brain, Sparkles, Loader2, Send
+  LayoutGrid, Calendar, TrendingUp, ShieldAlert, ChevronRight, Brain, Sparkles, Loader2, Send, X
 } from 'lucide-react';
 import { getInventoryAnalysis, type AIAnalysisResult } from '@/lib/aiAgent';
 import { AIGraphics } from '@/components/AIGraphics';
@@ -16,12 +16,14 @@ import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { getSOHDataForPeriods, getSalesDataWithHistory, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
 import { PeriodMultiSelect, formatSelectedPeriodsLabel } from '@/components/PeriodMultiSelect';
+import { ExcelColumnFilter } from '@/components/ExcelColumnFilter';
 import { filterByActiveStores, getOrderSettings } from '@/lib/orderSettings';
 import { calculateStoreOrders } from '@/lib/storeOrders';
 import type { SOHRecord, StoreOrderSummary, SkuSummary, SalesRecord, UploadedFile } from '@/lib/types';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -314,6 +316,24 @@ export default function AnalysisPage() {
 
   const isDataEmpty = sohData.length === 0;
 
+  // Modal detail Non-Moving per Tag Produk
+  const [selectedNonMovingTag, setSelectedNonMovingTag] = useState<string | null>(null);
+  const [tagModalSearch, setTagModalSearch] = useState('');
+  const [tagModalStoreFilter, setTagModalStoreFilter] = useState<string[] | null>(null);
+  const [tagModalSkuFilter, setTagModalSkuFilter] = useState<string[] | null>(null);
+  const [tagModalBrandFilter, setTagModalBrandFilter] = useState<string[] | null>(null);
+
+  const nonMovingTagRecords = useMemo(() => {
+    if (!selectedNonMovingTag) return [];
+    return filteredSoh
+      .filter((r) => {
+        const isNonMoving = r.avgSalesM3 === 0 && r.avgSalesM2 === 0 && r.avgSalesM1 === 0 && r.sales === 0 && r.avgDailySales === 0;
+        const tag = r.tagProduk || 'Tanpa Tag';
+        return isNonMoving && r.soh > 0 && tag === selectedNonMovingTag;
+      })
+      .sort((a, b) => b.valueStock - a.valueStock || b.soh - a.soh);
+  }, [filteredSoh, selectedNonMovingTag]);
+
   if (loading) return <div className="flex items-center justify-center min-h-[60vh] text-muted-foreground text-sm">Memuat data...</div>;
 
   if (sohData.length === 0) {
@@ -538,9 +558,12 @@ export default function AnalysisPage() {
       {/* ─── Non-Moving by Tag ─── */}
       {health.tagBreakdown.length > 0 && (
         <div className="bg-card rounded-xl border shadow-card p-4">
-          <div className="flex items-center gap-2 mb-3">
-            <PackageX className="w-4 h-4 text-warning" />
-            <h3 className="text-sm font-semibold text-foreground">Non-Moving per Tag Produk</h3>
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <PackageX className="w-4 h-4 text-warning" />
+              <h3 className="text-sm font-semibold text-foreground">Non-Moving per Tag Produk</h3>
+            </div>
+            <span className="text-[11px] text-muted-foreground">Klik baris tag untuk melihat detail part &amp; toko</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -555,8 +578,23 @@ export default function AnalysisPage() {
               </thead>
               <tbody>
                 {health.tagBreakdown.map((t, i) => (
-                  <tr key={t.tag} className={`border-t hover:bg-muted/20 transition-colors ${i % 2 === 0 ? '' : 'bg-muted/10'}`}>
-                    <td className="px-3 py-2 font-medium text-foreground text-xs">{t.tag}</td>
+                  <tr
+                    key={t.tag}
+                    onClick={() => {
+                      setTagModalSearch('');
+                      setTagModalStoreFilter(null);
+                      setTagModalSkuFilter(null);
+                      setTagModalBrandFilter(null);
+                      setSelectedNonMovingTag(t.tag);
+                    }}
+                    className={`border-t hover:bg-muted/40 transition-colors cursor-pointer group ${i % 2 === 0 ? '' : 'bg-muted/10'}`}
+                  >
+                    <td className="px-3 py-2 font-medium text-foreground text-xs">
+                      <span className="inline-flex items-center gap-1.5 group-hover:text-accent transition-colors">
+                        <span>{t.tag}</span>
+                        <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                      </span>
+                    </td>
                     <td className="px-3 py-2 text-right font-mono text-xs">{formatNumber(t.count)}</td>
                     <td className="px-3 py-2 text-right font-mono text-xs">{formatNumber(t.qty)}</td>
                     <td className="px-3 py-2 text-right font-mono text-xs">{formatCurrency(t.value)}</td>
@@ -799,6 +837,158 @@ export default function AnalysisPage() {
         })}
       </div>
       </div>
+
+      {/* Modal Detail Part & Toko Non-Moving per Tag */}
+      <Dialog open={!!selectedNonMovingTag} onOpenChange={(open) => !open && setSelectedNonMovingTag(null)}>
+        <DialogContent className="sm:max-w-[95vw] max-w-6xl max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+              <PackageX className="w-5 h-5 text-warning" />
+              Detail Part &amp; Toko Non-Moving — Tag {selectedNonMovingTag}
+            </DialogTitle>
+            <DialogDescription>
+              Daftar seluruh part berstatus non-moving beserta toko penyimpannya untuk Tag {selectedNonMovingTag}.
+            </DialogDescription>
+          </DialogHeader>
+
+          {(() => {
+            const skuOpts = Array.from(
+              new Map(nonMovingTagRecords.map((r) => [r.kodeProduk, { value: r.kodeProduk, label: r.kodeProduk, sublabel: r.namaPanjang }])).values()
+            ).sort((a, b) => a.label.localeCompare(b.label));
+
+            const storeOpts = Array.from(
+              new Map(nonMovingTagRecords.map((r) => [r.kodeToko, { value: r.kodeToko, label: r.namaToko || r.kodeToko, sublabel: r.kodeToko }])).values()
+            ).sort((a, b) => a.label.localeCompare(b.label));
+
+            const brandOpts = Array.from(new Set(nonMovingTagRecords.map((r) => r.brand || '-')))
+              .sort((a, b) => a.localeCompare(b))
+              .map((b) => ({ value: b, label: b }));
+
+            const q = tagModalSearch.trim().toLowerCase();
+            const filteredRows = nonMovingTagRecords.filter((r) => {
+              if (tagModalSkuFilter && !tagModalSkuFilter.includes(r.kodeProduk)) return false;
+              if (tagModalStoreFilter && !tagModalStoreFilter.includes(r.kodeToko)) return false;
+              if (tagModalBrandFilter && !tagModalBrandFilter.includes(r.brand || '-')) return false;
+              if (!q) return true;
+              return (
+                r.kodeProduk.toLowerCase().includes(q) ||
+                r.namaPanjang.toLowerCase().includes(q) ||
+                r.namaToko.toLowerCase().includes(q) ||
+                r.kodeToko.toLowerCase().includes(q) ||
+                r.brand.toLowerCase().includes(q) ||
+                r.category.toLowerCase().includes(q)
+              );
+            });
+
+            const totalModalQty = filteredRows.reduce((s, r) => s + r.soh, 0);
+            const totalModalValue = filteredRows.reduce((s, r) => s + r.valueStock, 0);
+            const hasModalFilter = tagModalSearch !== '' || tagModalSkuFilter !== null || tagModalStoreFilter !== null || tagModalBrandFilter !== null;
+
+            return (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="relative w-full sm:w-80">
+                      <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Input
+                        value={tagModalSearch}
+                        onChange={(e) => setTagModalSearch(e.target.value)}
+                        placeholder="Cari SKU, nama part, brand, atau nama toko..."
+                        className="pl-9 h-9"
+                      />
+                    </div>
+                    {hasModalFilter && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-9 px-2.5 text-muted-foreground hover:text-foreground"
+                        onClick={() => {
+                          setTagModalSearch('');
+                          setTagModalSkuFilter(null);
+                          setTagModalStoreFilter(null);
+                          setTagModalBrandFilter(null);
+                        }}
+                      >
+                        <X className="w-3.5 h-3.5 mr-1" />
+                        Reset Filter
+                      </Button>
+                    )}
+                  </div>
+                  <div className="text-xs text-muted-foreground font-medium">
+                    <span className="font-bold text-foreground">{formatNumber(filteredRows.length)}</span> baris ·{' '}
+                    <span className="font-bold text-foreground">{formatNumber(totalModalQty)}</span> unit ·{' '}
+                    <span className="font-bold text-accent">{formatCurrency(totalModalValue)}</span>
+                  </div>
+                </div>
+
+                <div className="mt-2 border rounded-xl overflow-auto flex-1 shadow-sm">
+                  <table className="w-full text-xs sm:text-sm text-left border-collapse">
+                    <thead className="sticky top-0 bg-muted z-10">
+                      <tr className="text-muted-foreground border-b uppercase tracking-wider text-[10px] font-bold">
+                        <th className="px-3 py-2.5 min-w-[200px]">
+                          <ExcelColumnFilter
+                            title="Part / SKU"
+                            options={skuOpts}
+                            selectedValues={tagModalSkuFilter}
+                            onChange={setTagModalSkuFilter}
+                          />
+                        </th>
+                        <th className="px-3 py-2.5">
+                          <ExcelColumnFilter
+                            title="Brand / Kategori"
+                            options={brandOpts}
+                            selectedValues={tagModalBrandFilter}
+                            onChange={setTagModalBrandFilter}
+                          />
+                        </th>
+                        <th className="px-3 py-2.5 min-w-[180px]">
+                          <ExcelColumnFilter
+                            title="Nama Toko"
+                            options={storeOpts}
+                            selectedValues={tagModalStoreFilter}
+                            onChange={setTagModalStoreFilter}
+                          />
+                        </th>
+                        <th className="px-3 py-2.5 text-right">Stok (SOH)</th>
+                        <th className="px-3 py-2.5 text-right">Nilai Inventory</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {filteredRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-12 text-center text-muted-foreground">
+                            Tidak ada data part non-moving yang cocok dengan filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredRows.map((r, idx) => (
+                          <tr key={`${r.kodeProduk}-${r.kodeToko}-${idx}`} className="hover:bg-muted/30">
+                            <td className="px-3 py-2.5">
+                              <div className="font-bold font-mono text-xs">{r.kodeProduk}</div>
+                              <div className="text-xs text-muted-foreground mt-0.5 whitespace-normal break-words">{r.namaPanjang}</div>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="font-semibold text-xs">{r.brand || '-'}</div>
+                              <div className="text-[11px] text-muted-foreground">{r.category || '-'}</div>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="font-semibold text-xs">{r.namaToko}</div>
+                              <div className="text-[10px] text-muted-foreground font-mono">{r.kodeToko}</div>
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono font-bold">{formatNumber(r.soh)}</td>
+                            <td className="px-3 py-2.5 text-right font-mono font-semibold text-accent">{formatCurrency(r.valueStock)}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
