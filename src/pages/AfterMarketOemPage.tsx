@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
-  Wrench,
   Package,
   Boxes,
   DollarSign,
@@ -8,8 +7,6 @@ import {
   Store,
   Search,
   X,
-  Eye,
-  EyeOff,
   Car,
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
@@ -17,7 +14,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
@@ -45,17 +41,13 @@ import {
 } from '@/lib/dataStore';
 import {
   filterByActiveStores,
-  isBrandGroupEnabled,
-  setBrandGroupEnabled,
   isSpecialBrand,
   normalizeBrandName,
   SPECIAL_BRAND_GROUPS,
-  type SpecialBrandGroup,
 } from '@/lib/orderSettings';
 import type { SkuSummary, SalesRecord, SOHRecord } from '@/lib/types';
 import { extractVehicleModels } from '@/lib/vehicleModels';
 import { cn } from '@/lib/utils';
-import { toast } from 'sonner';
 
 type BrandTab = 'ALL' | 'AFTER MARKET' | 'OEM';
 type ViewMode = 'parts' | 'partshop' | 'part_sales' | 'vehicle_models';
@@ -131,9 +123,6 @@ export default function AfterMarketOemPage() {
   const [viewMode, setViewMode] = useState<ViewMode>('parts');
   const [brandTab, setBrandTab] = useState<BrandTab>('ALL');
   const [loading, setLoading] = useState(true);
-
-  const [afterMarketEnabled, setAfterMarketEnabled] = useState(() => isBrandGroupEnabled('AFTER MARKET'));
-  const [oemEnabled, setOemEnabled] = useState(() => isBrandGroupEnabled('OEM'));
 
   // Table search, Excel column filters, and sort
   const [searchQuery, setSearchQuery] = useState('');
@@ -216,18 +205,6 @@ export default function AfterMarketOemPage() {
         setLoading(false);
       });
   }, [selectedPeriods, availablePeriods.length]);
-
-  const handleToggleBrandGroup = (group: SpecialBrandGroup, enabled: boolean) => {
-    setBrandGroupEnabled(group, enabled);
-    if (group === 'AFTER MARKET') setAfterMarketEnabled(enabled);
-    else setOemEnabled(enabled);
-
-    toast.success(
-      enabled
-        ? `Brand ${group} diaktifkan di seluruh tampilan aplikasi.`
-        : `Brand ${group} dinonaktifkan dari tampilan aplikasi umum (tetap tersedia di menu ini).`
-    );
-  };
 
   const storeOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -951,56 +928,6 @@ export default function AfterMarketOemPage() {
           )}
         </div>
       </PageHeader>
-
-      {/* Kontrol Visibilitas Golongan Part di Aplikasi Umum */}
-      <Card className="border-border/50 bg-card/80 shadow-sm">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <Wrench className="w-4 h-4 text-accent" />
-            Pengaturan Tampilan Golongan Part di Aplikasi
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Aktifkan atau nonaktifkan brand <strong>AFTER MARKET</strong> dan <strong>OEM</strong> pada Dashboard, Moving Stock, Analisa, Pencarian, dan Perhitungan Order. Menu ini tetap menampilkan datanya meskipun dinonaktifkan di halaman lain.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0">
-          <div className="flex items-center justify-between p-3 rounded-xl border bg-muted/20">
-            <div className="flex items-center gap-3">
-              <div className={cn('p-2 rounded-lg', afterMarketEnabled ? 'bg-emerald-500/15 text-emerald-600' : 'bg-muted text-muted-foreground')}>
-                {afterMarketEnabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-              </div>
-              <div>
-                <div className="text-sm font-semibold">Brand AFTER MARKET</div>
-                <div className="text-[11px] text-muted-foreground">
-                  {afterMarketEnabled ? 'Aktif — Ditampilkan di seluruh halaman' : 'Nonaktif — Disembunyikan dari halaman umum'}
-                </div>
-              </div>
-            </div>
-            <Switch
-              checked={afterMarketEnabled}
-              onCheckedChange={(checked) => handleToggleBrandGroup('AFTER MARKET', checked)}
-            />
-          </div>
-
-          <div className="flex items-center justify-between p-3 rounded-xl border bg-muted/20">
-            <div className="flex items-center gap-3">
-              <div className={cn('p-2 rounded-lg', oemEnabled ? 'bg-blue-500/15 text-blue-600' : 'bg-muted text-muted-foreground')}>
-                {oemEnabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-              </div>
-              <div>
-                <div className="text-sm font-semibold">Brand OEM</div>
-                <div className="text-[11px] text-muted-foreground">
-                  {oemEnabled ? 'Aktif — Ditampilkan di seluruh halaman' : 'Nonaktif — Disembunyikan dari halaman umum'}
-                </div>
-              </div>
-            </div>
-            <Switch
-              checked={oemEnabled}
-              onCheckedChange={(checked) => handleToggleBrandGroup('OEM', checked)}
-            />
-          </div>
-        </CardContent>
-      </Card>
 
       {/* KPI Ringkas */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
