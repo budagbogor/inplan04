@@ -14,6 +14,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [freshUser, setFreshUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -21,13 +22,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     supabase.auth
       .getSession()
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (!mounted) return;
-        if (error) {
+        if (error || !data.session) {
           setSession(null);
+          setFreshUser(null);
           return;
         }
-        setSession(data.session ?? null);
+        setSession(data.session);
+        setFreshUser(data.session.user);
+        // Ambil data user terbaru dari server agar perubahan role (app_metadata) langsung terbaca tanpa harus hapus cache
+        const { data: userRes } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+        if (mounted && userRes?.user) {
+          setFreshUser(userRes.user);
+        }
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -36,6 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, newSession) => {
       if (!mounted) return;
       setSession(newSession);
+      setFreshUser(newSession?.user ?? null);
     });
 
     return () => {
@@ -46,7 +55,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => {
     return {
-      user: session?.user ?? null,
+      user: freshUser ?? session?.user ?? null,
       session,
       loading,
       async signInWithPassword(email: string, password: string) {
@@ -58,7 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error) throw error;
       },
     };
-  }, [session, loading]);
+  }, [freshUser, session, loading]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

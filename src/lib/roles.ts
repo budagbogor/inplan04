@@ -6,20 +6,29 @@ export const SUPER_ADMIN_EMAIL = 'budagbogor@gmail.com';
 
 type RoleAwareUser = Pick<User, 'email' | 'app_metadata' | 'user_metadata'> | null | undefined;
 
+function normalizeRoleValue(val: unknown): UserRole | null {
+  if (typeof val !== 'string') return null;
+  const norm = val.toLowerCase().trim();
+  if (norm === 'super_admin' || norm === 'superadmin') return 'super_admin';
+  if (norm === 'admin') return 'admin';
+  if (norm === 'user') return 'user';
+  return null;
+}
+
 export function getUserRole(user: RoleAwareUser): UserRole {
   const email = (user?.email ?? '').toLowerCase().trim();
   if (email === SUPER_ADMIN_EMAIL) {
     return 'super_admin';
   }
 
-  const appRole = user?.app_metadata?.role;
+  const appRole = normalizeRoleValue(user?.app_metadata?.role);
   if (appRole === 'super_admin' || appRole === 'admin') {
     return appRole;
   }
 
-  const metaRole = user?.user_metadata?.role;
-  if (metaRole === 'admin') {
-    return 'admin';
+  const metaRole = normalizeRoleValue(user?.user_metadata?.role);
+  if (metaRole === 'super_admin' || metaRole === 'admin') {
+    return metaRole;
   }
 
   return 'user';
