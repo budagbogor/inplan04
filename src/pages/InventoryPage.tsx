@@ -284,44 +284,63 @@ export default function InventoryPage() {
         )}
       </PageHeader>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <StatCard 
-          title="Total Kelas A" 
-          value={`${formatNumber(totals.countA)} SKU-per-toko`} 
-          subtitle={
-            <div className="space-y-0.5">
-              <div>HPP (SKU-per-toko): {formatCurrency(totals.valueA)}</div>
-              <div>Unik nasional: {formatNumber(nationalTotals.countA)} SKU • HPP: {formatCurrency(nationalTotals.valueA)}</div>
-            </div>
-          }
-          icon={Package} 
-          variant="destructive" 
-        />
-        <StatCard 
-          title="Total Kelas B" 
-          value={`${formatNumber(totals.countB)} SKU-per-toko`} 
-          subtitle={
-            <div className="space-y-0.5">
-              <div>HPP (SKU-per-toko): {formatCurrency(totals.valueB)}</div>
-              <div>Unik nasional: {formatNumber(nationalTotals.countB)} SKU • HPP: {formatCurrency(nationalTotals.valueB)}</div>
-            </div>
-          }
-          icon={Package} 
-          variant="warning" 
-        />
-        <StatCard 
-          title="Total Kelas C" 
-          value={`${formatNumber(totals.countC)} SKU-per-toko`} 
-          subtitle={
-            <div className="space-y-0.5">
-              <div>HPP (SKU-per-toko): {formatCurrency(totals.valueC)}</div>
-              <div>Unik nasional: {formatNumber(nationalTotals.countC)} SKU • HPP: {formatCurrency(nationalTotals.valueC)}</div>
-            </div>
-          }
-          icon={Package} 
-          variant="accent" 
-        />
-      </div>
+      {(() => {
+        const totalCount = totals.countA + totals.countB + totals.countC;
+        const totalValue = totals.valueA + totals.valueB + totals.valueC;
+        const natTotalCount = nationalTotals.countA + nationalTotals.countB + nationalTotals.countC;
+        const natTotalValue = nationalTotals.valueA + nationalTotals.valueB + nationalTotals.valueC;
+        const pct = (part: number, whole: number) => (whole > 0 ? ((part / whole) * 100).toFixed(1) : '0.0');
+
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            <StatCard
+              title="Total Kelas A"
+              badge={`${pct(totals.countA, totalCount)}% SKU · ${pct(totals.valueA, totalValue)}% HPP`}
+              value={`${formatNumber(totals.countA)} SKU-per-toko`}
+              subtitle={
+                <div className="space-y-0.5">
+                  <div>HPP (SKU-per-toko): {formatCurrency(totals.valueA)} ({pct(totals.valueA, totalValue)}%)</div>
+                  <div>
+                    Unik nasional: {formatNumber(nationalTotals.countA)} SKU ({pct(nationalTotals.countA, natTotalCount)}%) • HPP: {formatCurrency(nationalTotals.valueA)} ({pct(nationalTotals.valueA, natTotalValue)}%)
+                  </div>
+                </div>
+              }
+              icon={Package}
+              variant="destructive"
+            />
+            <StatCard
+              title="Total Kelas B"
+              badge={`${pct(totals.countB, totalCount)}% SKU · ${pct(totals.valueB, totalValue)}% HPP`}
+              value={`${formatNumber(totals.countB)} SKU-per-toko`}
+              subtitle={
+                <div className="space-y-0.5">
+                  <div>HPP (SKU-per-toko): {formatCurrency(totals.valueB)} ({pct(totals.valueB, totalValue)}%)</div>
+                  <div>
+                    Unik nasional: {formatNumber(nationalTotals.countB)} SKU ({pct(nationalTotals.countB, natTotalCount)}%) • HPP: {formatCurrency(nationalTotals.valueB)} ({pct(nationalTotals.valueB, natTotalValue)}%)
+                  </div>
+                </div>
+              }
+              icon={Package}
+              variant="warning"
+            />
+            <StatCard
+              title="Total Kelas C"
+              badge={`${pct(totals.countC, totalCount)}% SKU · ${pct(totals.valueC, totalValue)}% HPP`}
+              value={`${formatNumber(totals.countC)} SKU-per-toko`}
+              subtitle={
+                <div className="space-y-0.5">
+                  <div>HPP (SKU-per-toko): {formatCurrency(totals.valueC)} ({pct(totals.valueC, totalValue)}%)</div>
+                  <div>
+                    Unik nasional: {formatNumber(nationalTotals.countC)} SKU ({pct(nationalTotals.countC, natTotalCount)}%) • HPP: {formatCurrency(nationalTotals.valueC)} ({pct(nationalTotals.valueC, natTotalValue)}%)
+                  </div>
+                </div>
+              }
+              icon={Package}
+              variant="accent"
+            />
+          </div>
+        );
+      })()}
       
       <div className="rounded-xl border bg-muted/20 p-3 text-[10px] sm:text-xs text-muted-foreground leading-relaxed">
         <span className="font-semibold text-foreground">Catatan:</span> “SKU-per-toko” menghitung kombinasi (toko, SKU) sehingga SKU yang sama bisa muncul di banyak toko. “Unik nasional” menghitung kodeProduk unik secara nasional (satu SKU hanya dihitung sekali) dan kelas ABC dihitung dari akumulasi nilai HPP semua toko.
