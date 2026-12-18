@@ -118,7 +118,7 @@ export default function UserManagementPage() {
     <div className="space-y-4 sm:space-y-6 max-w-4xl mx-auto">
       <PageHeader
         title="User Management"
-        description="Kelola akun & hak akses. Super Admin / Admin memiliki akses penuh (termasuk Upload Data, Pengaturan, dan User Management), sedangkan User memiliki akses menu Insight & Planning."
+        description="Kelola akun & hak akses. Super Admin / Admin memiliki akses penuh (termasuk User Management & Konfigurasi API Key AI), sedangkan User dapat mengakses seluruh menu lainnya."
       >
         <Button
           onClick={() => loadUsers(true)}

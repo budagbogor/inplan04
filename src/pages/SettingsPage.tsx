@@ -14,6 +14,8 @@ import { getSOHData, invalidateCache } from '@/lib/dataStore';
 import type { OrderSettings, SupplierLeadTime, SOHRecord } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { getAISettings, saveAISettings, getDefaultModelForProvider, getModelsForProvider, SUMOPOD_BASE_URL, OPENROUTER_BASE_URL, GEMINI_BASE_URL } from '@/lib/aiSettings';
+import { useAuth } from '@/lib/auth';
+import { isAdmin as checkIsAdmin } from '@/lib/roles';
 
 interface SkuInfo {
   kodeProduk: string;
@@ -79,6 +81,8 @@ function Section({
 }
 
 export default function SettingsPage() {
+  const { user } = useAuth();
+  const isAdmin = checkIsAdmin(user);
   const [settings, setSettings] = useState<OrderSettings>(DEFAULT_ORDER_SETTINGS);
   const [suppliers, setSuppliers] = useState<string[]>([]);
   const [allStores, setAllStores] = useState<StoreInfo[]>([]);
@@ -208,7 +212,7 @@ export default function SettingsPage() {
 
   const handleSave = () => {
     saveOrderSettings(settings);
-    saveAISettings(aiSettings);
+    if (isAdmin) saveAISettings(aiSettings);
     toast.success('Pengaturan tersimpan');
   };
 
@@ -292,7 +296,8 @@ export default function SettingsPage() {
         </div>
       </PageHeader>
 
-      {/* ── Pengaturan AI Agent ── */}
+      {/* ── Pengaturan AI Agent (Khusus Admin / Super Admin) ── */}
+      {isAdmin && (
       <Section 
         icon={Brain} 
         title="Konfigurasi AI Engine" 
@@ -361,6 +366,7 @@ export default function SettingsPage() {
           </div>
         </div>
       </Section>
+      )}
 
       {/* ── Parameter Umum ── */}
       <Section icon={Settings} title="Parameter Umum" description="Pengaturan default untuk perhitungan suggested order" defaultOpen>

@@ -80,27 +80,13 @@ const App = () => (
               <Route path="/historical" element={<HistoricalPage />} />
               <Route path="/product-search" element={<ProductSearchPage />} />
               <Route path="/aftermarket-oem" element={<AfterMarketOemPage />} />
-              <Route
-                path="/upload"
-                element={
-                  <RequireAdmin>
-                    <UploadPage />
-                  </RequireAdmin>
-                }
-              />
+              <Route path="/upload" element={<UploadPage />} />
               <Route path="/average-demand" element={<AverageDemandPage />} />
               <Route path="/inventory" element={<InventoryPage />} />
               <Route path="/stores" element={<StoresPage />} />
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/po-supplier" element={<POSupplierPage />} />
-              <Route
-                path="/settings"
-                element={
-                  <RequireAdmin>
-                    <SettingsPage />
-                  </RequireAdmin>
-                }
-              />
+              <Route path="/settings" element={<SettingsPage />} />
               <Route path="/guide" element={<GuidePage />} />
               <Route
                 path="/user-management"

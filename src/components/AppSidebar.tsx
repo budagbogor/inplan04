@@ -72,15 +72,15 @@ export function AppSidebar() {
   const { user, signOut } = useAuth();
   const userRole = getUserRole(user);
   const isAdmin = checkIsAdmin(user);
-  const effectiveNavSections = navSections
-    .filter((s) => isAdmin || s.title !== 'Data')
-    .map((s) => {
-      if (s.title !== 'System') return s;
-      const items = isAdmin
-        ? [...s.items, { to: '/user-management', label: 'User Management', icon: Users }]
-        : s.items.filter((item) => item.to !== '/settings');
-      return { ...s, items };
-    });
+  const effectiveNavSections = isAdmin
+    ? navSections.map((s) => {
+        if (s.title !== 'System') return s;
+        return {
+          ...s,
+          items: [...s.items, { to: '/user-management', label: 'User Management', icon: Users }],
+        };
+      })
+    : navSections;
 
   // Close mobile menu on route change
   useEffect(() => {
