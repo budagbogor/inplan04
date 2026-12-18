@@ -805,7 +805,10 @@ export default function AnalysisPage() {
                   {/* Tag breakdown */}
                   {store.tagBreakdown.length > 0 && (
                     <div>
-                      <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Non-Moving per Tag</p>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Non-Moving per Tag</p>
+                        <span className="text-[10px] text-muted-foreground">Klik baris tag untuk melihat detail part</span>
+                      </div>
                       <div className="overflow-x-auto">
                         <table className="w-full text-xs">
                           <thead>
@@ -818,8 +821,23 @@ export default function AnalysisPage() {
                           </thead>
                           <tbody>
                             {store.tagBreakdown.map(t => (
-                              <tr key={t.tag} className="border-t hover:bg-muted/20">
-                                <td className="px-2 py-1.5 font-medium">{t.tag}</td>
+                              <tr
+                                key={t.tag}
+                                onClick={() => {
+                                  setTagModalSearch('');
+                                  setTagModalSkuFilter(null);
+                                  setTagModalBrandFilter(null);
+                                  setTagModalStoreFilter([store.kodeToko]);
+                                  setSelectedNonMovingTag(t.tag);
+                                }}
+                                className="border-t hover:bg-muted/40 transition-colors cursor-pointer group"
+                              >
+                                <td className="px-2 py-1.5 font-medium">
+                                  <span className="inline-flex items-center gap-1 group-hover:text-accent transition-colors">
+                                    <span>{t.tag}</span>
+                                    <ChevronRight className="w-3 h-3 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                                  </span>
+                                </td>
                                 <td className="px-2 py-1.5 text-right font-mono">{t.count}</td>
                                 <td className="px-2 py-1.5 text-right font-mono">{formatNumber(t.qty)}</td>
                                 <td className="px-2 py-1.5 text-right font-mono">{formatCurrency(t.value)}</td>
