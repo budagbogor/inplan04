@@ -203,7 +203,7 @@ export default function MovingStockPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
+    <div className="space-y-6 w-full pb-10">
       <PageHeader 
         title="Moving Stock Analysis" 
         description="Klasifikasi SKU berdasarkan tingkat pergerakan bulanan (Industry Standard)" 
@@ -391,7 +391,7 @@ export default function MovingStockPage() {
 
       {/* Classification Parts & Store Locations Dialog */}
       <Dialog open={!!selectedClassModal} onOpenChange={(open) => !open && setSelectedClassModal(null)}>
-        <DialogContent className="max-w-6xl max-h-[90vh] flex flex-col">
+        <DialogContent className="sm:max-w-[95vw] max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl font-bold">
               <Box className="w-5 h-5 text-accent" />

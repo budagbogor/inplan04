@@ -914,7 +914,7 @@ export default function AfterMarketOemPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-[1400px] mx-auto pb-10">
+    <div className="space-y-6 w-full pb-10">
       <PageHeader
         title="PartShop"
         description="Menu khusus untuk mengelola dan menganalisa part golongan AFTER MARKET & OEM"
