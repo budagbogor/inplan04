@@ -919,7 +919,7 @@ export default function AfterMarketOemPage() {
         title="PartShop"
         description="Menu khusus untuk mengelola dan menganalisa part golongan AFTER MARKET & OEM"
       >
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-end w-full sm:w-auto mt-2 sm:mt-0">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto mt-2 lg:mt-0">
           {storeOptions.length > 0 && (
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Toko:</span>
@@ -940,7 +940,7 @@ export default function AfterMarketOemPage() {
             </div>
           )}
           {availablePeriods.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <span className="text-xs font-medium text-muted-foreground whitespace-nowrap hidden sm:inline">Periode:</span>
               <PeriodMultiSelect
                 availablePeriods={availablePeriods}
@@ -1022,32 +1022,32 @@ export default function AfterMarketOemPage() {
           <div className="text-2xl font-bold mt-1">{kpis.totalSoh.toLocaleString()}</div>
           <div className="text-[11px] text-muted-foreground mt-1">Unit tersedia di toko</div>
         </Card>
-        <Card className="p-4 border-border/50">
+        <Card className="p-4 border-border/50 min-w-0">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>Nilai Stok (HPP)</span>
-            <DollarSign className="w-4 h-4 text-emerald-500" />
+            <DollarSign className="w-4 h-4 text-emerald-500 shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold mt-1">{formatCurrency(kpis.totalValue)}</div>
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold mt-1 break-words">{formatCurrency(kpis.totalValue)}</div>
           <div className="text-[11px] text-muted-foreground mt-1">Total valuasi stok</div>
         </Card>
-        <Card className="p-4 border-border/50">
+        <Card className="p-4 border-border/50 min-w-0">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>Total Qty Penjualan</span>
-            <TrendingUp className="w-4 h-4 text-amber-500" />
+            <TrendingUp className="w-4 h-4 text-amber-500 shrink-0" />
           </div>
-          <div className="text-2xl font-bold mt-1">{periodKpis.totalQty.toLocaleString()} unit</div>
+          <div className="text-xl sm:text-2xl font-bold mt-1">{periodKpis.totalQty.toLocaleString()} unit</div>
           <div className="text-[11px] text-muted-foreground mt-1">
             {periodKpis.txCount.toLocaleString()} transaksi
             {salesHistoryPeriods.length > 1 && ` · ${salesHistoryPeriods.length} bln: ${kpis.totalQtySold.toLocaleString()} unit`}
           </div>
         </Card>
-        <Card className="p-4 border-accent/40 bg-accent/5 col-span-2 lg:col-span-1">
+        <Card className="p-4 border-accent/40 bg-accent/5 sm:col-span-2 lg:col-span-1 min-w-0">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span className="font-semibold text-foreground">Total Revenue PartShop</span>
-            <DollarSign className="w-4 h-4 text-accent" />
+            <DollarSign className="w-4 h-4 text-accent shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-accent mt-1">{formatCurrency(periodKpis.totalRevenue)}</div>
-          <div className="text-[11px] text-muted-foreground mt-1">
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-accent mt-1 break-words">{formatCurrency(periodKpis.totalRevenue)}</div>
+          <div className="text-[11px] text-muted-foreground mt-1 break-words">
             {brandTab === 'ALL'
               ? `AM: ${formatCurrency(periodKpis.afterMarketRevenue)} · OEM: ${formatCurrency(periodKpis.oemRevenue)}`
               : `Khusus brand ${brandTab} (periode terpilih)`}
@@ -1058,28 +1058,30 @@ export default function AfterMarketOemPage() {
       {/* Daftar SKU / Penjualan Partshop */}
       <Card className="border-border/40 shadow-md overflow-hidden">
         <CardHeader className="pb-3 border-b bg-muted/20 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div className="w-full xl:w-auto">
               <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-                <TabsList className="flex-wrap h-auto">
-                  <TabsTrigger value="parts">Daftar Part & Stok</TabsTrigger>
-                  <TabsTrigger value="partshop">Penjualan per Toko ({partshopStoreSummaries.length})</TabsTrigger>
-                  <TabsTrigger value="part_sales">Penjualan per Part ({partSalesSummaries.length})</TabsTrigger>
-                  <TabsTrigger value="vehicle_models">Model Kendaraan ({vehicleModelSummaries.length})</TabsTrigger>
+                <TabsList className="w-full sm:w-auto flex-wrap h-auto justify-start gap-1">
+                  <TabsTrigger value="parts" className="text-xs px-2.5 py-1.5">Daftar Part &amp; Stok</TabsTrigger>
+                  <TabsTrigger value="partshop" className="text-xs px-2.5 py-1.5">Penjualan per Toko ({partshopStoreSummaries.length})</TabsTrigger>
+                  <TabsTrigger value="part_sales" className="text-xs px-2.5 py-1.5">Penjualan per Part ({partSalesSummaries.length})</TabsTrigger>
+                  <TabsTrigger value="vehicle_models" className="text-xs px-2.5 py-1.5">Model Kendaraan ({vehicleModelSummaries.length})</TabsTrigger>
                 </TabsList>
               </Tabs>
             </div>
-            <Tabs value={brandTab} onValueChange={(v) => setBrandTab(v as BrandTab)}>
-              <TabsList className="flex-wrap h-auto">
-                <TabsTrigger value="ALL">Semua ({skuSummaries.length})</TabsTrigger>
-                <TabsTrigger value="AFTER MARKET">
-                  AFTER MARKET ({skuSummaries.filter((s) => normalizeBrandName(s.brand) === 'AFTER MARKET').length})
-                </TabsTrigger>
-                <TabsTrigger value="OEM">
-                  OEM ({skuSummaries.filter((s) => normalizeBrandName(s.brand) === 'OEM').length})
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <div className="w-full xl:w-auto">
+              <Tabs value={brandTab} onValueChange={(v) => setBrandTab(v as BrandTab)}>
+                <TabsList className="w-full sm:w-auto flex-wrap h-auto justify-start gap-1">
+                  <TabsTrigger value="ALL" className="text-xs px-2.5 py-1.5">Semua ({skuSummaries.length})</TabsTrigger>
+                  <TabsTrigger value="AFTER MARKET" className="text-xs px-2.5 py-1.5">
+                    AFTER MARKET ({skuSummaries.filter((s) => normalizeBrandName(s.brand) === 'AFTER MARKET').length})
+                  </TabsTrigger>
+                  <TabsTrigger value="OEM" className="text-xs px-2.5 py-1.5">
+                    OEM ({skuSummaries.filter((s) => normalizeBrandName(s.brand) === 'OEM').length})
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
           </div>
 
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
