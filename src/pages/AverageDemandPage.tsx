@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { getSOHData, formatNumber } from '@/lib/dataStore';
+import { getSOHDataForPeriods, getUploadedFiles, formatNumber } from '@/lib/dataStore';
+import { PeriodMultiSelect } from '@/components/PeriodMultiSelect';
 import { filterByActiveStores } from '@/lib/orderSettings';
 import type { SOHRecord } from '@/lib/types';
 import { PageHeader } from '@/components/PageHeader';
@@ -30,15 +31,30 @@ interface DemandRow {
 
 export default function AverageDemandPage() {
   const [data, setData] = useState<DemandRow[]>([]);
+  const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
+  const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    getUploadedFiles().then((files) => {
+      const periods = Array.from(new Set(files.map((f) => f.period))).filter(Boolean).sort().reverse();
+      setAvailablePeriods(periods);
+      if (periods.length > 0 && selectedPeriods.length === 0) {
+        setSelectedPeriods([periods[0]]);
+      } else if (periods.length === 0) {
+        setLoading(false);
+      }
+    });
+  }, [selectedPeriods.length]);
+
+  useEffect(() => {
+    if (selectedPeriods.length === 0 && availablePeriods.length > 0) return;
+    setLoading(true);
     (async () => {
-      const soh = filterByActiveStores(await getSOHData());
+      const soh = filterByActiveStores(await getSOHDataForPeriods(selectedPeriods));
       const skuMap = new Map<string, SOHRecord[]>();
       for (const r of soh) {
-        if (r.soh <= 0) continue;
         if (!skuMap.has(r.kodeProduk)) skuMap.set(r.kodeProduk, []);
         skuMap.get(r.kodeProduk)!.push(r);
       }
@@ -55,6 +71,7 @@ export default function AverageDemandPage() {
           totalSoh += r.soh;
         }
         const avgDemand = (totalM3 + totalM2 + totalM1 + totalSales) / 4;
+        if (totalSoh <= 0 && avgDemand <= 0) continue;
         rows.push({
           kodeProduk, namaPanjang: first.namaPanjang, brand: first.brand, category: first.category,
           salesM3: Math.round(totalM3 * 100) / 100, salesM2: Math.round(totalM2 * 100) / 100,
@@ -67,7 +84,7 @@ export default function AverageDemandPage() {
       setData(rows);
       setLoading(false);
     })();
-  }, []);
+  }, [selectedPeriods, availablePeriods.length]);
 
   const filtered = search
     ? data.filter(r =>
@@ -81,8 +98,19 @@ export default function AverageDemandPage() {
     <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="Average Demand"
-        description="Rata-rata permintaan per SKU berdasarkan data Sales (stok > 0)"
-      />
+        description="Rata-rata permintaan per SKU berdasarkan data Sales (termasuk SKU stok kosong yang masih memiliki demand)"
+      >
+        {availablePeriods.length > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Periode:</span>
+            <PeriodMultiSelect
+              availablePeriods={availablePeriods}
+              selectedPeriods={selectedPeriods}
+              onChange={setSelectedPeriods}
+            />
+          </div>
+        )}
+      </PageHeader>
 
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
         <div className="relative flex-1 sm:max-w-sm">

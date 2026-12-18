@@ -1,5 +1,6 @@
 import { getAISettings, SUMOPOD_BASE_URL, OPENROUTER_BASE_URL, GEMINI_BASE_URL } from './aiSettings';
 import { getSOHData, getSalesData } from './dataStore';
+import { filterByActiveStores } from './orderSettings';
 
 export interface AIAnalysisResponse {
   condition: string;
@@ -116,8 +117,8 @@ export interface AIAnalysisResult {
 }
 
 export async function getInventoryAnalysis(context?: { kodeToko?: string; period?: string }): Promise<AIAnalysisResult> {
-  const soh = await getSOHData(context?.period);
-  const sales = await getSalesData(context?.period);
+  const soh = filterByActiveStores(await getSOHData(context?.period));
+  const sales = filterByActiveStores(await getSalesData(context?.period));
   
   // Filter context if store-specific
   const relevantSoh = context?.kodeToko ? soh.filter(r => r.kodeToko === context.kodeToko) : soh;

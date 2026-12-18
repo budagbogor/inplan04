@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils';
 import { filterByActiveStores, getOrderSettings } from '@/lib/orderSettings';
 import { calculateStoreOrders } from '@/lib/storeOrders';
-import { formatCurrency, formatNumber, getSOHDataForPeriods, getSalesDataForPeriods, getUploadedFiles } from '@/lib/dataStore';
+import { formatCurrency, formatNumber, getSOHDataForPeriods, getSalesDataForPeriods, getSalesDataWithHistory, getSkuSummaries, getUploadedFiles } from '@/lib/dataStore';
 import { PeriodMultiSelect } from '@/components/PeriodMultiSelect';
 import type { SalesRecord, SOHRecord } from '@/lib/types';
 import { Bar, BarChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -149,6 +149,7 @@ export default function ProductSearchPage() {
   const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [sales, setSales] = useState<SalesRecord[]>([]);
+  const [rollingSales, setRollingSales] = useState<SalesRecord[]>([]);
   const [soh, setSoh] = useState<SOHRecord[]>([]);
 
   const [query, setQuery] = useState('');
@@ -174,9 +175,14 @@ export default function ProductSearchPage() {
   useEffect(() => {
     if (selectedPeriods.length === 0 && availablePeriods.length > 0) return;
     setLoading(true);
-    Promise.all([getSalesDataForPeriods(selectedPeriods), getSOHDataForPeriods(selectedPeriods)])
-      .then(([s, h]) => {
+    Promise.all([
+      getSalesDataForPeriods(selectedPeriods),
+      getSalesDataWithHistory(selectedPeriods, 3),
+      getSOHDataForPeriods(selectedPeriods),
+    ])
+      .then(([s, rollingRes, h]) => {
         setSales(filterByActiveStores(s));
+        setRollingSales(filterByActiveStores(rollingRes.sales));
         setSoh(filterByActiveStores(h));
         setLoading(false);
       })
@@ -207,6 +213,7 @@ export default function ProductSearchPage() {
     const allSku = new Set<string>([...salesMap.keys(), ...sohMap.keys()]);
     const allDates = new Set(sales.map((s) => s.tanggal));
     const periodDays = Math.max(allDates.size, 1);
+    const summaryBySku = new Map(getSkuSummaries(rollingSales, soh).map((s) => [s.kodeProduk, s]));
 
     const rows: ProductRow[] = [];
     const brandSet = new Set<string>();
@@ -268,14 +275,16 @@ export default function ProductSearchPage() {
         .filter(Boolean);
       const tagsArr = Array.from(tagSet).filter(Boolean);
 
+      const skuSummary = summaryBySku.get(kodeProduk);
       const activeStoresForSku = Math.max(skuStoreSet.size, 1);
       const effectiveDays = Math.max(periodDays, 30);
       const avgMonthlyFromSoh = sohCount > 0 ? (totalM3 + totalM2 + totalM1) / 3 : 0;
       const avgMonthlyFromSales = totalQtySold > 0 ? (totalQtySold / effectiveDays) * 30 : 0;
       const totalMonthlySales = avgMonthlyFromSoh > 0 ? avgMonthlyFromSoh : avgMonthlyFromSales;
-      const avgMonthlySales = Math.round(((totalMonthlySales / activeStoresForSku) * 100)) / 100;
-      const avgDailySales = Math.round((((totalQtySold / effectiveDays) / activeStoresForSku) * 100)) / 100;
-      const movingClass = toMovingClass(avgMonthlySales);
+      const fallbackAvgMonthly = Math.round(((totalMonthlySales / activeStoresForSku) * 100)) / 100;
+      const avgMonthlySales = skuSummary ? skuSummary.avgMonthlySales : fallbackAvgMonthly;
+      const avgDailySales = skuSummary ? skuSummary.avgDailySales : Math.round((((totalQtySold / effectiveDays) / activeStoresForSku) * 100)) / 100;
+      const movingClass = skuSummary ? skuSummary.movingClass : toMovingClass(avgMonthlySales);
 
       const storesArr = Array.from(skuStoreSet)
         .map((kodeToko) => ({
@@ -324,7 +333,7 @@ export default function ProductSearchPage() {
       suppliers: Array.from(supplierSet).sort((a, b) => a.localeCompare(b)),
       stores: storeOptions,
     };
-  }, [sales, soh]);
+  }, [sales, rollingSales, soh]);
 
   const parsed = useMemo(() => parseQuery(query), [query]);
 

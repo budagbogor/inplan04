@@ -4,7 +4,8 @@ import { Search, ChevronDown, ChevronUp, Package } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
-import { getSalesData, getSOHData, formatCurrency, formatNumber } from '@/lib/dataStore';
+import { getSalesDataForPeriods, getSOHDataForPeriods, getUploadedFiles, formatCurrency, formatNumber } from '@/lib/dataStore';
+import { PeriodMultiSelect } from '@/components/PeriodMultiSelect';
 import { filterByActiveStores } from '@/lib/orderSettings';
 import type { SalesRecord, SOHRecord } from '@/lib/types';
 
@@ -57,7 +58,7 @@ function classifyAbc(soh: SOHRecord[], sales: SalesRecord[]): StoreAbc[] {
   for (const [kodeToko, records] of storeMap) {
     const first = records[0];
 
-    const skuMap = new Map<string, { kodeProduk: string; namaPanjang: string; brand: string; category: string; soh: number }>();
+    const skuMap = new Map<string, { kodeProduk: string; namaPanjang: string; brand: string; category: string; soh: number; valueStock: number }>();
     for (const r of records) {
       const key = String(r.kodeProduk ?? '').trim();
       if (!key) continue;
@@ -69,28 +70,31 @@ function classifyAbc(soh: SOHRecord[], sales: SalesRecord[]): StoreAbc[] {
           brand: r.brand,
           category: r.category,
           soh: r.soh,
+          valueStock: r.valueStock || 0,
         });
       } else {
         existing.soh += r.soh;
+        existing.valueStock += r.valueStock || 0;
         if (!existing.namaPanjang && r.namaPanjang) existing.namaPanjang = r.namaPanjang;
         if (!existing.brand && r.brand) existing.brand = r.brand;
         if (!existing.category && r.category) existing.category = r.category;
       }
     }
 
-    // Calculate total HPP value per unique SKU in this store
+    // Calculate total HPP value per unique SKU in this store (fallback ke valueStock SOH jika belum terjual di periode ini)
     const items: AbcItem[] = Array.from(skuMap.values())
       .map((r) => {
         const hppEntry = hppMap.get(r.kodeProduk);
-        const hpp = hppEntry ? Math.round(hppEntry.total / hppEntry.count) : 0;
-        const totalHppValue = r.soh * hpp;
+        const salesHpp = hppEntry ? Math.round(hppEntry.total / hppEntry.count) : 0;
+        const totalHppValue = salesHpp > 0 ? r.soh * salesHpp : r.valueStock;
+        const effectiveHpp = salesHpp > 0 ? salesHpp : (r.soh > 0 ? Math.round(r.valueStock / r.soh) : 0);
         return {
           kodeProduk: r.kodeProduk,
           namaPanjang: r.namaPanjang,
           brand: r.brand,
           category: r.category,
           soh: r.soh,
-          hpp,
+          hpp: effectiveHpp,
           totalHppValue,
           cumulativePercent: 0,
           abcClass: 'C' as const,
@@ -143,13 +147,31 @@ const abcColors = {
 export default function InventoryPage() {
   const [sales, setSales] = useState<SalesRecord[]>([]);
   const [soh, setSoh] = useState<SOHRecord[]>([]);
+  const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
+  const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([getSalesData(), getSOHData()]).then(([s, h]) => {
-      setSales(filterByActiveStores(s)); setSoh(filterByActiveStores(h)); setLoading(false);
+    getUploadedFiles().then(files => {
+      const periods = Array.from(new Set(files.map(f => f.period))).filter(Boolean).sort().reverse();
+      setAvailablePeriods(periods);
+      if (periods.length > 0 && selectedPeriods.length === 0) {
+        setSelectedPeriods([periods[0]]);
+      } else if (periods.length === 0) {
+        setLoading(false);
+      }
     });
-  }, []);
+  }, [selectedPeriods.length]);
+
+  useEffect(() => {
+    if (selectedPeriods.length === 0 && availablePeriods.length > 0) return;
+    setLoading(true);
+    Promise.all([getSalesDataForPeriods(selectedPeriods), getSOHDataForPeriods(selectedPeriods)]).then(([s, h]) => {
+      setSales(filterByActiveStores(s));
+      setSoh(filterByActiveStores(h));
+      setLoading(false);
+    }).catch(() => setLoading(false));
+  }, [selectedPeriods, availablePeriods.length]);
 
   const storeAbcData = useMemo(() => classifyAbc(soh, sales), [soh, sales]);
 
@@ -249,7 +271,18 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <PageHeader title="Klasifikasi ABC" description="Klasifikasi ABC berdasarkan nilai HPP per toko" />
+      <PageHeader title="Klasifikasi ABC" description="Klasifikasi ABC berdasarkan nilai HPP per toko">
+        {availablePeriods.length > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Periode:</span>
+            <PeriodMultiSelect
+              availablePeriods={availablePeriods}
+              selectedPeriods={selectedPeriods}
+              onChange={setSelectedPeriods}
+            />
+          </div>
+        )}
+      </PageHeader>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <StatCard 

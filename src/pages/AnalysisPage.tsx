@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
-import { getSOHDataForPeriods, getSalesDataForPeriods, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
+import { getSOHDataForPeriods, getSalesDataWithHistory, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
 import { PeriodMultiSelect, formatSelectedPeriodsLabel } from '@/components/PeriodMultiSelect';
 import { filterByActiveStores, getOrderSettings } from '@/lib/orderSettings';
 import { calculateStoreOrders } from '@/lib/storeOrders';
@@ -83,6 +83,7 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
   let natTotalSku = 0, natTotalQty = 0, natTotalValue = 0;
   let natNmCount = 0, natNmQty = 0, natNmValue = 0;
   let natOsCount = 0, natOsQty = 0, natOsValue = 0;
+  let natInefficientQty = 0;
   let natDsiSum = 0, natDsiCount = 0;
   let natCritical = 0;
 
@@ -91,6 +92,7 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
     let totalQty = 0, totalValue = 0;
     let nmCount = 0, nmQty = 0, nmValue = 0;
     let osCount = 0, osQty = 0, osValue = 0;
+    let storeInefficientQty = 0;
     let dsiSum = 0, dsiCount = 0;
     const tagMap = new Map<string, { count: number; qty: number; value: number }>();
 
@@ -130,6 +132,13 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
         osValue += ((r.soh - r.maxStock) / Math.max(r.soh, 1)) * r.valueStock;
       }
 
+      // Hitung kuantitas tidak efisien secara mutually exclusive agar tidak terjadi double-counting
+      if (isNonMoving && r.soh > 0) {
+        storeInefficientQty += r.soh;
+      } else if (isOverstock) {
+        storeInefficientQty += r.soh - r.maxStock;
+      }
+
       if (r.dsi > 0) {
         dsiSum += r.dsi;
         dsiCount++;
@@ -137,9 +146,10 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
     }
 
     const totalSku = records.length;
-    // Stock Efficiency = (Total Stock - (Overstock + Non Moving Stock)) / Total Stock × 100
-    const inefficientQty = osQty + nmQty;
-    const stockEfficiency = totalQty > 0 ? ((totalQty - inefficientQty) / totalQty) * 100 : 0;
+    // Stock Efficiency = (Total Stock - Inefficient Stock) / Total Stock × 100, dibatasi 0% - 100%
+    const stockEfficiency = totalQty > 0
+      ? Math.max(0, Math.min(100, ((totalQty - storeInefficientQty) / totalQty) * 100))
+      : 0;
 
     const storeOrder = orderMap.get(kodeToko);
 
@@ -173,13 +183,15 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
     natOsCount += osCount;
     natOsQty += osQty;
     natOsValue += Math.round(osValue);
+    natInefficientQty += storeInefficientQty;
     natDsiSum += dsiSum;
     natDsiCount += dsiCount;
     natCritical += storeOrder?.criticalCount ?? 0;
   }
 
-  const natInefficient = natOsQty + natNmQty;
-  const natEfficiency = natTotalQty > 0 ? ((natTotalQty - natInefficient) / natTotalQty) * 100 : 0;
+  const natEfficiency = natTotalQty > 0
+    ? Math.max(0, Math.min(100, ((natTotalQty - natInefficientQty) / natTotalQty) * 100))
+    : 0;
 
   stores.sort((a, b) => a.stockEfficiency - b.stockEfficiency);
 
@@ -257,8 +269,8 @@ export default function AnalysisPage() {
     if (selectedPeriods.length === 0 && availablePeriods.length > 0) return; // Wait for initial period setting
 
     setLoading(true);
-    Promise.all([getSalesDataForPeriods(selectedPeriods), getSOHDataForPeriods(selectedPeriods)]).then(([sales, soh]) => {
-      setSalesData(sales);
+    Promise.all([getSalesDataWithHistory(selectedPeriods, 3), getSOHDataForPeriods(selectedPeriods)]).then(([salesRes, soh]) => {
+      setSalesData(filterByActiveStores(salesRes.sales));
       setSohData(soh);
       setLoading(false);
     }).catch(err => {

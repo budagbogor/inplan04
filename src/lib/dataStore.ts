@@ -602,6 +602,7 @@ export async function clearDataByType(type: 'sales' | 'soh-jkt' | 'soh-sby') {
 }
 
 // Analytics helpers
+/** @deprecated Gunakan calculateStoreOrders di src/lib/storeOrders.ts */
 export function calculateSuggestedOrders(sales: SalesRecord[], soh: SOHRecord[], leadTimeDays = 14): import('./types').SuggestedOrder[] {
   // Calculate avg daily sales per SKU per store from sales data
   const salesMap = new Map<string, { totalQty: number; days: Set<string> }>();
@@ -978,10 +979,14 @@ export async function saveHistoricalSnapshot(snapshot: Omit<HistoricalSnapshot, 
 }
 
 export async function generateMonthlySnapshot(period: string): Promise<Omit<HistoricalSnapshot, 'id' | 'createdAt'>> {
-  const [sales, soh] = await Promise.all([
+  const { filterByActiveStores } = await import('./orderSettings');
+  const [rawSales, rawSoh] = await Promise.all([
     getSalesData(period),
     getSOHData(period)
   ]);
+
+  const sales = filterByActiveStores(rawSales);
+  const soh = filterByActiveStores(rawSoh);
 
   if (sales.length === 0 || soh.length === 0) {
     throw new Error(`Data tidak lengkap untuk periode ${period}`);
@@ -993,7 +998,8 @@ export async function generateMonthlySnapshot(period: string): Promise<Omit<Hist
   const prevPeriod = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
   
   // Try to get previous SOH for Average Inventory
-  const prevSoh = await getSOHData(prevPeriod).catch(() => [] as SOHRecord[]);
+  const rawPrevSoh = await getSOHData(prevPeriod).catch(() => [] as SOHRecord[]);
+  const prevSoh = filterByActiveStores(rawPrevSoh);
 
   // 1. Total COGS (HPP * Qty)
   const totalCogs = sales.reduce((sum, r) => sum + (r.qty * (r.hpp || 0)), 0);
