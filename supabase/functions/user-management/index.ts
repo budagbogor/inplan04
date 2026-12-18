@@ -1,3 +1,4 @@
+// @ts-nocheck — File ini berjalan di Deno (Supabase Edge Runtime), bukan TypeScript Node/Vite
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPER_ADMIN_EMAIL = "budagbogor@gmail.com";
