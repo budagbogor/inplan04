@@ -980,11 +980,18 @@ export default function AnalysisPage() {
                           </td>
                         </tr>
                       ) : (
-                        filteredRows.map((r, idx) => (
+                        filteredRows.map((r, idx) => {
+                          const unitHpp = r.soh > 0 && r.valueStock > 0 ? Math.round(r.valueStock / r.soh) : 0;
+                          return (
                           <tr key={`${r.kodeProduk}-${r.kodeToko}-${idx}`} className="hover:bg-muted/30">
                             <td className="px-3 py-2.5">
                               <div className="font-bold font-mono text-xs">{r.kodeProduk}</div>
                               <div className="text-xs text-muted-foreground mt-0.5 whitespace-normal break-words">{r.namaPanjang}</div>
+                              {unitHpp > 0 && (
+                                <div className="text-[10.5px] font-mono text-muted-foreground mt-0.5">
+                                  HPP/unit: <span className="font-semibold text-foreground">{formatCurrency(unitHpp)}</span>
+                                </div>
+                              )}
                             </td>
                             <td className="px-3 py-2.5">
                               <div className="font-semibold text-xs">{r.brand || '-'}</div>
@@ -997,7 +1004,8 @@ export default function AnalysisPage() {
                             <td className="px-3 py-2.5 text-right font-mono font-bold">{formatNumber(r.soh)}</td>
                             <td className="px-3 py-2.5 text-right font-mono font-semibold text-accent">{formatCurrency(r.valueStock)}</td>
                           </tr>
-                        ))
+                          );
+                        })
                       )}
                     </tbody>
                   </table>

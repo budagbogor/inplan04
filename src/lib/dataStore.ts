@@ -689,7 +689,7 @@ export function calculateSuggestedOrders(sales: SalesRecord[], soh: SOHRecord[],
 }
 
 export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import('./types').SkuSummary[] {
-  const map = new Map<string, import('./types').SkuSummary & { stores: Set<string> }>();
+  const map = new Map<string, import('./types').SkuSummary & { stores: Set<string>; latestSellingPrice: number; latestSalesHpp: number }>();
   const allDates = new Set(sales.map(s => s.tanggal).filter(Boolean));
   const salesPeriodsCount = new Set(sales.map(s => s.period).filter(Boolean)).size;
   const periodDays = salesPeriodsCount > 0
@@ -783,12 +783,16 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
         movingClass: 'dead',
         totalSoh: 0,
         stores: new Set(),
+        latestSellingPrice: 0,
+        latestSalesHpp: 0,
         period: s.period || '',
       });
     }
     const entry = map.get(s.kodeProduk)!;
     entry.totalQtySold += s.qty;
     entry.totalRevenue += s.subtotal;
+    if (s.hargaJualNormal > 0) entry.latestSellingPrice = s.hargaJualNormal;
+    if (s.hpp > 0) entry.latestSalesHpp = s.hpp;
     entry.stores.add(s.kodeToko);
   }
 
@@ -823,6 +827,8 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
           movingClass: 'dead',
           totalSoh: 0,
           stores: new Set(),
+          latestSellingPrice: 0,
+          latestSalesHpp: 0,
           period: s.period || '',
         });
       } else {
@@ -881,8 +887,25 @@ export function getSkuSummaries(sales: SalesRecord[], soh?: SOHRecord[]): import
     const totalMonthlySales = Math.round(resolvedTotalMonthly * 100) / 100;
     const avgMonthly = Math.round((resolvedTotalMonthly / divisorStores) * 100) / 100;
 
+    const sellingPrice =
+      e.latestSellingPrice > 0
+        ? Math.round(e.latestSellingPrice)
+        : e.totalQtySold > 0 && e.totalRevenue > 0
+          ? Math.round(e.totalRevenue / e.totalQtySold)
+          : 0;
+    const totalStockVal = sohEntry?.totalValue || 0;
+    const totalSohForHpp = sohEntry?.totalSoh || totalSoh;
+    const hpp =
+      totalSohForHpp > 0 && totalStockVal > 0
+        ? Math.round(totalStockVal / totalSohForHpp)
+        : e.latestSalesHpp > 0
+          ? Math.round(e.latestSalesHpp)
+          : 0;
+
     return {
       ...e,
+      sellingPrice,
+      hpp,
       avgDailySales: Math.round(((e.totalQtySold / periodDays) / divisorStores) * 100) / 100,
       avgMonthlySales: avgMonthly,
       totalMonthlySales,

@@ -636,9 +636,21 @@ export default function MovingStockPage() {
                             <td className="px-4 py-3 min-w-[240px]">
                               <div className="font-bold font-mono text-xs">{sku.kodeProduk}</div>
                               <div className="text-xs text-muted-foreground mt-0.5 whitespace-normal break-words">{sku.namaPanjang}</div>
-                              {sku.tagProduk && (
-                                <Badge variant="outline" className="mt-1 text-[10px] py-0 px-1.5">Tag: {sku.tagProduk}</Badge>
-                              )}
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                {sku.tagProduk && (
+                                  <Badge variant="outline" className="text-[10px] py-0 px-1.5">Tag: {sku.tagProduk}</Badge>
+                                )}
+                                {(sku.sellingPrice ?? 0) > 0 && (
+                                  <span className="text-[10.5px] font-mono font-semibold text-accent">
+                                    Harga: {formatCurrency(sku.sellingPrice!)}
+                                  </span>
+                                )}
+                                {(sku.hpp ?? 0) > 0 && (
+                                  <span className="text-[10.5px] font-mono text-muted-foreground">
+                                    HPP: {formatCurrency(sku.hpp!)}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap">
                               <div className="font-semibold text-xs">{sku.brand || '-'}</div>
@@ -699,6 +711,16 @@ export default function MovingStockPage() {
                   Avg Sales/Bln: <strong className="text-foreground">{selectedSku.avgMonthlySales.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong>
                   {' · '}Total Qty Terjual: <strong className="text-foreground">{selectedSku.totalQtySold.toLocaleString()}</strong>
                   {' · '}Total SOH: <strong className="text-foreground">{selectedSku.totalSoh.toLocaleString()}</strong>
+                  {(selectedSku.sellingPrice ?? 0) > 0 && (
+                    <>
+                      {' · '}Harga Jual: <strong className="text-accent font-mono">{formatCurrency(selectedSku.sellingPrice!)}</strong>
+                    </>
+                  )}
+                  {(selectedSku.hpp ?? 0) > 0 && (
+                    <>
+                      {' · '}HPP: <strong className="text-foreground font-mono">{formatCurrency(selectedSku.hpp!)}</strong>
+                    </>
+                  )}
                 </span>
               )}
             </DialogDescription>
@@ -1091,6 +1113,16 @@ function StockTable({ skus, onRowClick }: { skus: SkuSummary[]; onRowClick: (sku
                     <MovingStatusBadge variant={s.movingClass} />
                   </div>
                   <span className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{s.namaPanjang}</span>
+                  {((s.sellingPrice ?? 0) > 0 || (s.hpp ?? 0) > 0) && (
+                    <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-mono">
+                      {(s.sellingPrice ?? 0) > 0 && (
+                        <span className="text-accent font-semibold">Harga: {formatCurrency(s.sellingPrice!)}</span>
+                      )}
+                      {(s.hpp ?? 0) > 0 && (
+                        <span className="text-muted-foreground">HPP: {formatCurrency(s.hpp!)}</span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </td>
               <td className="px-6 py-4 whitespace-nowrap">

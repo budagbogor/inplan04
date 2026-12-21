@@ -20,6 +20,8 @@ interface TagPartDetail {
   namaPanjang: string;
   brand: string;
   category: string;
+  sellingPrice: number;
+  hpp: number;
   totalSoh: number;
   totalValue: number;
   stores: { kodeToko: string; namaToko: string; soh: number; valueStock: number }[];
@@ -139,17 +141,24 @@ export default function DashboardPage() {
 
   const selectedTagParts = useMemo<TagPartDetail[]>(() => {
     if (!selectedTag) return [];
+    const priceBySku = new Map<string, { sellingPrice: number; hpp: number }>();
+    for (const s of skuSummaries) {
+      priceBySku.set(s.kodeProduk, { sellingPrice: s.sellingPrice || 0, hpp: s.hpp || 0 });
+    }
     const map = new Map<string, TagPartDetail>();
     for (const r of scopedSoh) {
       const tag = r.tagProduk || 'Tanpa Tag';
       if (tag !== selectedTag) continue;
       let entry = map.get(r.kodeProduk);
       if (!entry) {
+        const prices = priceBySku.get(r.kodeProduk);
         entry = {
           kodeProduk: r.kodeProduk,
           namaPanjang: r.namaPanjang || r.kodeProduk,
           brand: r.brand || '-',
           category: r.category || '-',
+          sellingPrice: prices?.sellingPrice || 0,
+          hpp: prices?.hpp || 0,
           totalSoh: 0,
           totalValue: 0,
           stores: [],
@@ -174,10 +183,11 @@ export default function DashboardPage() {
     return Array.from(map.values())
       .map((item) => ({
         ...item,
+        hpp: item.totalSoh > 0 && item.totalValue > 0 ? Math.round(item.totalValue / item.totalSoh) : item.hpp,
         stores: item.stores.sort((a, b) => b.soh - a.soh || a.namaToko.localeCompare(b.namaToko)),
       }))
       .sort((a, b) => b.totalValue - a.totalValue || b.totalSoh - a.totalSoh || a.kodeProduk.localeCompare(b.kodeProduk));
-  }, [scopedSoh, selectedTag]);
+  }, [scopedSoh, selectedTag, skuSummaries]);
 
   const filteredTagParts = useMemo(() => {
     const q = tagSearch.trim().toLowerCase();
@@ -358,6 +368,7 @@ export default function DashboardPage() {
               <tr className="border-b bg-muted/50">
                 <th className="text-left px-4 sm:px-5 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Produk</th>
                 <th className="text-left px-4 sm:px-5 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Brand</th>
+                <th className="text-right px-4 sm:px-5 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Harga</th>
                 <th className="text-right px-4 sm:px-5 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Qty Sold</th>
                 <th className="text-right px-4 sm:px-5 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Revenue</th>
                 <th className="text-right px-4 sm:px-5 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Avg/Hari</th>
@@ -378,6 +389,15 @@ export default function DashboardPage() {
                     <p className="text-[10px] text-muted-foreground font-mono">{sku.kodeProduk}</p>
                   </td>
                   <td className="px-4 sm:px-5 py-3 text-xs text-muted-foreground">{sku.brand}</td>
+                  <td className="px-4 sm:px-5 py-3 text-right font-mono text-xs whitespace-nowrap">
+                    {(sku.sellingPrice ?? 0) > 0 ? (
+                      <span className="text-accent font-medium">{formatCurrency(sku.sellingPrice!)}</span>
+                    ) : (sku.hpp ?? 0) > 0 ? (
+                      <span className="text-muted-foreground">{formatCurrency(sku.hpp!)}</span>
+                    ) : (
+                      <span className="text-muted-foreground">-</span>
+                    )}
+                  </td>
                   <td className="px-4 sm:px-5 py-3 text-right font-mono text-xs">{formatNumber(sku.totalQtySold)}</td>
                   <td className="px-4 sm:px-5 py-3 text-right font-mono text-xs font-medium">{formatCurrency(sku.totalRevenue)}</td>
                   <td className="px-4 sm:px-5 py-3 text-right font-mono text-xs">{sku.avgDailySales}</td>
@@ -441,6 +461,16 @@ export default function DashboardPage() {
                           <div className="text-[11px] text-muted-foreground mt-0.5 whitespace-normal break-words leading-snug">
                             {part.namaPanjang}
                           </div>
+                          {(part.sellingPrice > 0 || part.hpp > 0) && (
+                            <div className="flex flex-wrap items-center gap-2 mt-1 text-[10.5px] font-mono">
+                              {part.sellingPrice > 0 && (
+                                <span className="text-accent font-semibold">Harga: {formatCurrency(part.sellingPrice)}</span>
+                              )}
+                              {part.hpp > 0 && (
+                                <span className="text-muted-foreground">HPP: {formatCurrency(part.hpp)}</span>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2.5">
                           <Badge variant="outline" className="text-[10px] py-0 px-1.5 uppercase whitespace-nowrap">

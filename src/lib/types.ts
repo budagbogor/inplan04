@@ -58,6 +58,8 @@ export interface SkuSummary {
   jenis?: string;
   totalQtySold: number;
   totalRevenue: number;
+  sellingPrice?: number; // Harga jual per unit (hargaJualNormal atau rata-rata jual)
+  hpp?: number; // HPP / harga pokok per unit
   avgDailySales: number;
   avgMonthlySales: number; // Rata-rata penjualan bulanan per toko aktif
   totalMonthlySales?: number; // Total penjualan bulanan nasional (seluruh toko)

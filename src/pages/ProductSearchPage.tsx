@@ -30,6 +30,8 @@ type ProductRow = {
   movingClass: MovingClass;
   totalQtySold: number;
   totalRevenue: number;
+  sellingPrice: number;
+  hpp: number;
   totalSoh: number;
   totalStockValue: number;
   avgDailySales: number;
@@ -231,6 +233,8 @@ export default function ProductSearchPage() {
       const skuLamaSet = new Set<string>();
       let totalQtySold = 0;
       let totalRevenue = 0;
+      let latestSellingPrice = 0;
+      let latestSalesHpp = 0;
 
       for (const s of sRows) {
         namaPanjang = namaPanjang || s.namaPanjang;
@@ -240,6 +244,8 @@ export default function ProductSearchPage() {
         if (s.skuLama) skuLamaSet.add(String(s.skuLama).trim());
         totalQtySold += s.qty;
         totalRevenue += s.subtotal;
+        if (s.hargaJualNormal > 0) latestSellingPrice = s.hargaJualNormal;
+        if (s.hpp > 0) latestSalesHpp = s.hpp;
       }
 
       let totalSoh = 0;
@@ -298,6 +304,15 @@ export default function ProductSearchPage() {
       if (category) catSet.add(category);
       for (const s of suppliersArr) supplierSet.add(s);
 
+      const sellingPrice =
+        latestSellingPrice > 0
+          ? Math.round(latestSellingPrice)
+          : (skuSummary?.sellingPrice || (totalQtySold > 0 && totalRevenue > 0 ? Math.round(totalRevenue / totalQtySold) : 0));
+      const hpp =
+        totalSoh > 0 && totalStockValue > 0
+          ? Math.round(totalStockValue / totalSoh)
+          : (latestSalesHpp > 0 ? Math.round(latestSalesHpp) : (skuSummary?.hpp || 0));
+
       rows.push({
         kodeProduk,
         namaPanjang,
@@ -311,6 +326,8 @@ export default function ProductSearchPage() {
         movingClass,
         totalQtySold,
         totalRevenue,
+        sellingPrice,
+        hpp,
         totalSoh,
         totalStockValue,
         avgDailySales,
@@ -738,6 +755,16 @@ export default function ProductSearchPage() {
                             <div className="text-[11px] text-muted-foreground truncate mt-0.5">
                               {(p.brand || '-')}{p.category ? ` • ${p.category}` : ''}{p.departement ? ` • ${p.departement}` : ''}
                             </div>
+                            {(p.sellingPrice > 0 || p.hpp > 0) && (
+                              <div className="flex items-center gap-2 flex-wrap mt-1 text-[11px] font-mono">
+                                {p.sellingPrice > 0 && (
+                                  <span className="text-accent font-semibold">Harga: {formatCurrency(p.sellingPrice)}</span>
+                                )}
+                                {p.hpp > 0 && (
+                                  <span className="text-muted-foreground">HPP: {formatCurrency(p.hpp)}</span>
+                                )}
+                              </div>
+                            )}
                           </div>
                           <div className="shrink-0 text-right">
                             <div className="text-xs font-semibold text-foreground">{formatCurrency(p.totalRevenue)}</div>
@@ -799,7 +826,19 @@ export default function ProductSearchPage() {
                     </div>
                   )}
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full md:w-auto">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 w-full md:w-auto">
+                  <div className="rounded-lg border border-accent/40 bg-accent/5 px-3 py-2">
+                    <div className="text-[10px] text-muted-foreground">Harga Jual / Unit</div>
+                    <div className="text-xs font-bold text-accent font-mono">
+                      {selected.sellingPrice > 0 ? formatCurrency(selected.sellingPrice) : '-'}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border bg-muted/20 px-3 py-2">
+                    <div className="text-[10px] text-muted-foreground">HPP / Unit</div>
+                    <div className="text-xs font-semibold font-mono">
+                      {selected.hpp > 0 ? formatCurrency(selected.hpp) : '-'}
+                    </div>
+                  </div>
                   <div className="rounded-lg border bg-muted/20 px-3 py-2">
                     <div className="text-[10px] text-muted-foreground">Revenue</div>
                     <div className="text-xs font-semibold">{formatCurrency(selected.totalRevenue)}</div>

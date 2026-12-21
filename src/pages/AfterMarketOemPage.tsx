@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
   Select,
   SelectContent,
@@ -112,6 +112,30 @@ const MOVING_LABELS: Record<SkuSummary['movingClass'], { label: string; color: s
   dead: { label: 'Dead', color: 'bg-red-500/10 text-red-600 border-red-200' },
 };
 
+function extractPartVehicleSpecs(namaPanjang: string): {
+  models: string[];
+  yearRange: string | null;
+  positions: string[];
+} {
+  const models = extractVehicleModels(namaPanjang);
+  const upper = (namaPanjang || '').toUpperCase();
+
+  // Extract year / year-range patterns like 2003-2025, 14-21, 04-UP, 12-UP, 2018
+  const yearMatch =
+    upper.match(/\b((?:19|20)\d{2}\s*-\s*(?:(?:19|20)\d{2}|UP))\b/) ||
+    upper.match(/\b(\d{2}\s*-\s*(?:\d{2}|UP))\b/) ||
+    upper.match(/\b((?:19|20)\d{2})\b/);
+  const yearRange = yearMatch ? yearMatch[1].replace(/\s+/g, '') : null;
+
+  const positions: string[] = [];
+  if (/\b(FR|FRONT)\b/.test(upper)) positions.push('Depan (FR)');
+  if (/\b(RR|REAR)\b/.test(upper)) positions.push('Belakang (RR)');
+  if (/\b(LH|LEFT)\b/.test(upper)) positions.push('Kiri (LH)');
+  if (/\b(RH|RIGHT)\b/.test(upper)) positions.push('Kanan (RH)');
+
+  return { models, yearRange, positions };
+}
+
 export default function AfterMarketOemPage() {
   const [rawSales, setRawSales] = useState<SalesRecord[]>([]);
   const [periodSales, setPeriodSales] = useState<SalesRecord[]>([]);
@@ -160,6 +184,8 @@ export default function AfterMarketOemPage() {
   const [partSalesSortKey, setPartSalesSortKey] = useState<PartSalesSortKey | null>('totalQty');
   const [partSalesSortDir, setPartSalesSortDir] = useState<'asc' | 'desc' | null>('desc');
   const [selectedPartSale, setSelectedPartSale] = useState<PartSalesSummary | null>(null);
+  const [partSaleDetailTab, setPartSaleDetailTab] = useState<'vehicles' | 'stores'>('vehicles');
+  const [partSaleDetailSearch, setPartSaleDetailSearch] = useState('');
 
   // Model Kendaraan states
   const [vehicleSearch, setVehicleSearch] = useState('');
@@ -932,6 +958,49 @@ export default function AfterMarketOemPage() {
     setVehicleSortDir('desc');
   };
 
+  const selectedPartSaleVehicleData = useMemo(() => {
+    if (!selectedPartSale) {
+      return {
+        specs: { models: [] as string[], yearRange: null as string | null, positions: [] as string[] },
+        transactions: [] as SalesRecord[],
+        uniqueVehicles: 0,
+        vehiclesPerStore: new Map<string, number>(),
+      };
+    }
+
+    const specs = extractPartVehicleSpecs(selectedPartSale.namaPanjang);
+    const transactions = periodSales
+      .filter((s) => {
+        if (s.kodeProduk !== selectedPartSale.kodeProduk) return false;
+        if (selectedStore !== 'all' && s.kodeToko !== selectedStore) return false;
+        if (brandTab !== 'ALL' && normalizeBrandName(s.brand) !== brandTab) return false;
+        return true;
+      })
+      .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || b.qty - a.qty);
+
+    const uniqueNopol = new Set<string>();
+    const storeNopolMap = new Map<string, Set<string>>();
+    for (const tx of transactions) {
+      const nopol = (tx.noPolisi || '').trim().toUpperCase();
+      if (nopol) {
+        uniqueNopol.add(nopol);
+        if (!storeNopolMap.has(tx.kodeToko)) storeNopolMap.set(tx.kodeToko, new Set());
+        storeNopolMap.get(tx.kodeToko)!.add(nopol);
+      }
+    }
+    const vehiclesPerStore = new Map<string, number>();
+    for (const [k, set] of storeNopolMap.entries()) {
+      vehiclesPerStore.set(k, set.size);
+    }
+
+    return {
+      specs,
+      transactions,
+      uniqueVehicles: uniqueNopol.size,
+      vehiclesPerStore,
+    };
+  }, [selectedPartSale, periodSales, selectedStore, brandTab]);
+
   useEffect(() => {
     setVisiblePartCount(100);
   }, [brandTab, selectedStore, searchQuery, skuFilter, brandFilter, categoryFilter, tagFilter, movingFilter, storeFilter, sortKey, sortDir]);
@@ -1370,11 +1439,23 @@ export default function AfterMarketOemPage() {
                           <div className="text-[11px] text-muted-foreground mt-0.5 whitespace-normal break-words leading-snug">
                             {sku.namaPanjang}
                           </div>
-                          {sku.tagProduk && (
-                            <Badge variant="outline" className="mt-1 text-[10px] py-0 px-1.5">
-                              Tag: {sku.tagProduk}
-                            </Badge>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            {sku.tagProduk && (
+                              <Badge variant="outline" className="text-[10px] py-0 px-1.5">
+                                Tag: {sku.tagProduk}
+                              </Badge>
+                            )}
+                            {(sku.sellingPrice ?? 0) > 0 && (
+                              <span className="text-[10.5px] font-mono font-semibold text-accent whitespace-nowrap">
+                                Harga: {formatCurrency(sku.sellingPrice!)}
+                              </span>
+                            )}
+                            {(sku.hpp ?? 0) > 0 && (
+                              <span className="text-[10.5px] font-mono text-muted-foreground whitespace-nowrap">
+                                HPP: {formatCurrency(sku.hpp!)}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-2.5 py-2.5">
                           <Badge variant="outline" className="text-[10px] py-0 px-1.5 uppercase whitespace-nowrap">
@@ -1879,40 +1960,219 @@ export default function AfterMarketOemPage() {
       </Card>
 
       {/* Detail Penjualan per Part Dialog */}
-      <Dialog open={!!selectedPartSale} onOpenChange={(open) => !open && setSelectedPartSale(null)}>
-        <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
+      <Dialog
+        open={!!selectedPartSale}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedPartSale(null);
+            setPartSaleDetailSearch('');
+            setPartSaleDetailTab('vehicles');
+          }
+        }}
+      >
+        <DialogContent className="max-w-4xl max-h-[88vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-              <Package className="w-5 h-5 text-accent" />
-              Detail Penjualan Part per Toko
+              <Car className="w-5 h-5 text-accent" />
+              Detail Penjualan Part &amp; Kendaraan
             </DialogTitle>
             <DialogDescription>
               <span className="font-mono font-semibold text-foreground">{selectedPartSale?.kodeProduk}</span> — {selectedPartSale?.namaPanjang}
             </DialogDescription>
           </DialogHeader>
-          <div className="mt-2 border rounded-xl overflow-auto flex-1 shadow-sm">
-            <table className="w-full text-xs sm:text-sm text-left border-collapse">
-              <thead className="sticky top-0 bg-muted z-10">
-                <tr className="text-muted-foreground border-b uppercase tracking-wider text-[10px] font-bold">
-                  <th className="px-4 py-3">Toko</th>
-                  <th className="px-4 py-3 text-right">Qty Terjual</th>
-                  <th className="px-4 py-3 text-right">Total Revenue</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {selectedPartSale?.stores.map((st) => (
-                  <tr key={st.kodeToko} className="hover:bg-muted/30">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold">{st.namaToko}</div>
-                      <div className="text-[10px] text-muted-foreground font-mono">{st.kodeToko}</div>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold">{st.qty.toLocaleString()} unit</td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-accent">{formatCurrency(st.revenue)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+
+          {selectedPartSale && (() => {
+            const { specs, transactions, uniqueVehicles, vehiclesPerStore } = selectedPartSaleVehicleData;
+            const q = partSaleDetailSearch.trim().toLowerCase();
+            const filteredTx = q
+              ? transactions.filter(
+                  (tx) =>
+                    (tx.noPolisi || '').toLowerCase().includes(q) ||
+                    (tx.customer || '').toLowerCase().includes(q) ||
+                    (tx.namaToko || '').toLowerCase().includes(q) ||
+                    (tx.nomorTransaksi || '').toLowerCase().includes(q) ||
+                    (tx.tanggal || '').toLowerCase().includes(q)
+                )
+              : transactions;
+
+            return (
+              <div className="flex flex-col gap-3 flex-1 min-h-0">
+                {/* Info Kendaraan & Ringkasan Part */}
+                <div className="rounded-xl border bg-muted/20 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground mr-1">Kompatibilitas Kendaraan:</span>
+                    {specs.models.length > 0 ? (
+                      specs.models.map((m) => (
+                        <Badge key={m} variant="outline" className="text-[11px] border-accent/40 bg-accent/10 text-accent font-semibold gap-1">
+                          <Car className="w-3 h-3" />
+                          {m}
+                        </Badge>
+                      ))
+                    ) : (
+                      <Badge variant="outline" className="text-[11px] text-muted-foreground">Umum / Tidak spesifik</Badge>
+                    )}
+                    {specs.yearRange && (
+                      <Badge variant="secondary" className="text-[11px] font-mono">
+                        Tahun: {specs.yearRange}
+                      </Badge>
+                    )}
+                    {specs.positions.map((pos) => (
+                      <Badge key={pos} variant="secondary" className="text-[11px]">
+                        Posisi: {pos}
+                      </Badge>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="rounded-lg border bg-background/70 px-2.5 py-1.5">
+                      <div className="text-[10px] text-muted-foreground">Kendaraan (No. Polisi)</div>
+                      <div className="font-bold font-mono text-foreground mt-0.5">
+                        {uniqueVehicles > 0 ? `${uniqueVehicles.toLocaleString()} unit` : `${selectedPartSale.txCount.toLocaleString()} transaksi`}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border bg-background/70 px-2.5 py-1.5">
+                      <div className="text-[10px] text-muted-foreground">Total Qty Terjual</div>
+                      <div className="font-bold font-mono text-foreground mt-0.5">
+                        {selectedPartSale.totalQty.toLocaleString()} unit ({selectedPartSale.storeCount} toko)
+                      </div>
+                    </div>
+                    <div className="rounded-lg border bg-background/70 px-2.5 py-1.5">
+                      <div className="text-[10px] text-muted-foreground">Total Revenue</div>
+                      <div className="font-bold font-mono text-accent mt-0.5">{formatCurrency(selectedPartSale.totalRevenue)}</div>
+                    </div>
+                    <div className="rounded-lg border bg-background/70 px-2.5 py-1.5">
+                      <div className="text-[10px] text-muted-foreground">Harga Rata-rata / Unit</div>
+                      <div className="font-bold font-mono text-foreground mt-0.5">{formatCurrency(Math.round(selectedPartSale.avgPrice))}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <Tabs
+                  value={partSaleDetailTab}
+                  onValueChange={(v) => setPartSaleDetailTab(v as 'vehicles' | 'stores')}
+                  className="flex flex-col flex-1 min-h-0"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <TabsList className="h-8 w-fit">
+                      <TabsTrigger value="vehicles" className="text-xs px-3 h-7">
+                        Data Kendaraan &amp; Transaksi ({transactions.length})
+                      </TabsTrigger>
+                      <TabsTrigger value="stores" className="text-xs px-3 h-7">
+                        Per Toko ({selectedPartSale.stores.length})
+                      </TabsTrigger>
+                    </TabsList>
+                    {partSaleDetailTab === 'vehicles' && (
+                      <div className="relative w-full sm:w-64">
+                        <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Input
+                          value={partSaleDetailSearch}
+                          onChange={(e) => setPartSaleDetailSearch(e.target.value)}
+                          placeholder="Cari nopol, customer, toko..."
+                          className="pl-8 h-8 text-xs"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <TabsContent value="vehicles" className="mt-2 flex-1 min-h-0 flex flex-col">
+                    <div className="border rounded-xl overflow-auto flex-1 shadow-sm">
+                      <table className="w-full text-xs text-left border-collapse min-w-[640px]">
+                        <thead className="sticky top-0 bg-muted z-10">
+                          <tr className="text-muted-foreground border-b uppercase tracking-wider text-[10px] font-bold">
+                            <th className="px-3 py-2.5">No. Polisi &amp; Customer</th>
+                            <th className="px-3 py-2.5">Tanggal / No. Transaksi</th>
+                            <th className="px-3 py-2.5">Toko</th>
+                            <th className="px-3 py-2.5 text-right">Qty</th>
+                            <th className="px-3 py-2.5 text-right">Harga / Unit</th>
+                            <th className="px-3 py-2.5 text-right">Subtotal</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {filteredTx.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                                Tidak ada data transaksi kendaraan yang cocok.
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredTx.map((tx, idx) => {
+                              const unitPrice = tx.hargaJualNormal > 0 ? tx.hargaJualNormal : (tx.qty > 0 ? Math.round(tx.subtotal / tx.qty) : 0);
+                              return (
+                                <tr key={`${tx.nomorTransaksi}-${tx.kodeToko}-${idx}`} className="hover:bg-muted/30">
+                                  <td className="px-3 py-2.5">
+                                    {tx.noPolisi ? (
+                                      <Badge variant="outline" className="font-mono text-[11px] font-bold px-2 py-0 bg-background">
+                                        {tx.noPolisi.toUpperCase()}
+                                      </Badge>
+                                    ) : (
+                                      <span className="text-muted-foreground italic text-[11px]">Tanpa No. Polisi</span>
+                                    )}
+                                    {tx.customer && (
+                                      <div className="text-[11px] text-muted-foreground mt-0.5 truncate max-w-[200px]" title={tx.customer}>
+                                        {tx.customer}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <div className="font-mono text-xs">{tx.tanggal || '-'}</div>
+                                    <div className="text-[10px] text-muted-foreground font-mono">{tx.nomorTransaksi || '-'}</div>
+                                  </td>
+                                  <td className="px-3 py-2.5">
+                                    <div className="font-medium">{tx.namaToko || tx.kodeToko}</div>
+                                    <div className="text-[10px] text-muted-foreground font-mono">{tx.kodeToko}</div>
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap">
+                                    {tx.qty.toLocaleString()} unit
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                                    {unitPrice > 0 ? formatCurrency(unitPrice) : '-'}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right font-mono font-bold text-accent whitespace-nowrap">
+                                    {formatCurrency(tx.subtotal)}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </TabsContent>
+
+                  <TabsContent value="stores" className="mt-2 flex-1 min-h-0 flex flex-col">
+                    <div className="border rounded-xl overflow-auto flex-1 shadow-sm">
+                      <table className="w-full text-xs sm:text-sm text-left border-collapse">
+                        <thead className="sticky top-0 bg-muted z-10">
+                          <tr className="text-muted-foreground border-b uppercase tracking-wider text-[10px] font-bold">
+                            <th className="px-4 py-3">Toko</th>
+                            <th className="px-4 py-3 text-right">Kendaraan (Nopol)</th>
+                            <th className="px-4 py-3 text-right">Qty Terjual</th>
+                            <th className="px-4 py-3 text-right">Total Revenue</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {selectedPartSale.stores.map((st) => (
+                            <tr key={st.kodeToko} className="hover:bg-muted/30">
+                              <td className="px-4 py-3">
+                                <div className="font-semibold">{st.namaToko}</div>
+                                <div className="text-[10px] text-muted-foreground font-mono">{st.kodeToko}</div>
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono">
+                                {(vehiclesPerStore.get(st.kodeToko) || 0) > 0
+                                  ? `${vehiclesPerStore.get(st.kodeToko)} unit`
+                                  : '-'}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono font-bold">{st.qty.toLocaleString()} unit</td>
+                              <td className="px-4 py-3 text-right font-mono font-bold text-accent">{formatCurrency(st.revenue)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </TabsContent>
+                </Tabs>
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 
@@ -1950,7 +2210,14 @@ export default function AfterMarketOemPage() {
                       <div className="text-[11px] text-muted-foreground mt-1">{p.category || '-'}</div>
                     </td>
                     <td className="px-4 py-3 text-right font-mono font-bold">{p.qty.toLocaleString()} unit</td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-accent">{formatCurrency(p.revenue)}</td>
+                    <td className="px-4 py-3 text-right font-mono">
+                      <div className="font-bold text-accent">{formatCurrency(p.revenue)}</div>
+                      {p.qty > 0 && (
+                        <div className="text-[10.5px] text-muted-foreground">
+                          @ {formatCurrency(Math.round(p.revenue / p.qty))}
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -2028,8 +2295,13 @@ export default function AfterMarketOemPage() {
                           <td className="px-4 py-3 text-right font-mono font-bold">
                             {it.qty.toLocaleString()}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono font-bold text-accent">
-                            {formatCurrency(it.revenue)}
+                          <td className="px-4 py-3 text-right font-mono">
+                            <div className="font-bold text-accent">{formatCurrency(it.revenue)}</div>
+                            {it.qty > 0 && (
+                              <div className="text-[10.5px] text-muted-foreground">
+                                @ {formatCurrency(Math.round(it.revenue / it.qty))}
+                              </div>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -2052,6 +2324,17 @@ export default function AfterMarketOemPage() {
             </DialogTitle>
             <DialogDescription className="text-foreground/80 font-medium">
               {selectedSku?.kodeProduk} - {selectedSku?.namaPanjang}
+              {((selectedSku?.sellingPrice ?? 0) > 0 || (selectedSku?.hpp ?? 0) > 0) && (
+                <span className="block text-xs text-muted-foreground mt-1 font-mono">
+                  {(selectedSku?.sellingPrice ?? 0) > 0 && (
+                    <>Harga Jual: <strong className="text-accent">{formatCurrency(selectedSku!.sellingPrice!)}</strong></>
+                  )}
+                  {(selectedSku?.sellingPrice ?? 0) > 0 && (selectedSku?.hpp ?? 0) > 0 && ' · '}
+                  {(selectedSku?.hpp ?? 0) > 0 && (
+                    <>HPP: <strong className="text-foreground">{formatCurrency(selectedSku!.hpp!)}</strong></>
+                  )}
+                </span>
+              )}
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4 border rounded-xl overflow-hidden shadow-sm">
