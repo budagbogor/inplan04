@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Package, TrendingUp, DollarSign, BarChart3, Boxes, Tags, CheckCircle, Warehouse, Store } from 'lucide-react';
+import { Package, TrendingUp, DollarSign, BarChart3, Boxes, Tags, CheckCircle, Warehouse, Store, Search } from 'lucide-react';
 import { StatCard } from '@/components/StatCard';
 import { PageHeader } from '@/components/PageHeader';
 import { getSalesDataForPeriods, getSalesDataWithHistory, getSOHDataForPeriods, getSkuSummaries, formatCurrency, formatNumber, getUploadedFiles } from '@/lib/dataStore';
@@ -8,8 +8,22 @@ import { PeriodMultiSelect, formatSelectedPeriodsLabel } from '@/components/Peri
 import { filterByActiveStores } from '@/lib/orderSettings';
 import { useNavigate } from 'react-router-dom';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import type { SalesRecord, SOHRecord } from '@/lib/types';
 import { DemandVsStockChart } from '@/components/DemandVsStockChart';
+
+interface TagPartDetail {
+  kodeProduk: string;
+  namaPanjang: string;
+  brand: string;
+  category: string;
+  totalSoh: number;
+  totalValue: number;
+  stores: { kodeToko: string; namaToko: string; soh: number; valueStock: number }[];
+}
 
 export default function DashboardPage() {
   const [sales, setSales] = useState<SalesRecord[]>([]);
@@ -19,6 +33,9 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
   const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [tagSearch, setTagSearch] = useState('');
+  const [visibleTagParts, setVisibleTagParts] = useState(100);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -119,6 +136,75 @@ export default function DashboardPage() {
     if (selectedPeriods.length === 0) return 'Semua Periode';
     return formatSelectedPeriodsLabel(selectedPeriods, availablePeriods);
   }, [selectedPeriods, availablePeriods]);
+
+  const selectedTagParts = useMemo<TagPartDetail[]>(() => {
+    if (!selectedTag) return [];
+    const map = new Map<string, TagPartDetail>();
+    for (const r of scopedSoh) {
+      const tag = r.tagProduk || 'Tanpa Tag';
+      if (tag !== selectedTag) continue;
+      let entry = map.get(r.kodeProduk);
+      if (!entry) {
+        entry = {
+          kodeProduk: r.kodeProduk,
+          namaPanjang: r.namaPanjang || r.kodeProduk,
+          brand: r.brand || '-',
+          category: r.category || '-',
+          totalSoh: 0,
+          totalValue: 0,
+          stores: [],
+        };
+        map.set(r.kodeProduk, entry);
+      }
+      entry.totalSoh += r.soh;
+      entry.totalValue += r.valueStock;
+      const existingStore = entry.stores.find((s) => s.kodeToko === r.kodeToko);
+      if (existingStore) {
+        existingStore.soh += r.soh;
+        existingStore.valueStock += r.valueStock;
+      } else {
+        entry.stores.push({
+          kodeToko: r.kodeToko,
+          namaToko: r.namaToko || r.kodeToko,
+          soh: r.soh,
+          valueStock: r.valueStock,
+        });
+      }
+    }
+    return Array.from(map.values())
+      .map((item) => ({
+        ...item,
+        stores: item.stores.sort((a, b) => b.soh - a.soh || a.namaToko.localeCompare(b.namaToko)),
+      }))
+      .sort((a, b) => b.totalValue - a.totalValue || b.totalSoh - a.totalSoh || a.kodeProduk.localeCompare(b.kodeProduk));
+  }, [scopedSoh, selectedTag]);
+
+  const filteredTagParts = useMemo(() => {
+    const q = tagSearch.trim().toLowerCase();
+    if (!q) return selectedTagParts;
+    return selectedTagParts.filter(
+      (p) =>
+        p.kodeProduk.toLowerCase().includes(q) ||
+        p.namaPanjang.toLowerCase().includes(q) ||
+        p.brand.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.stores.some((s) => s.namaToko.toLowerCase().includes(q) || s.kodeToko.toLowerCase().includes(q))
+    );
+  }, [selectedTagParts, tagSearch]);
+
+  const selectedTagTotals = useMemo(() => {
+    let totalSoh = 0;
+    let totalValue = 0;
+    for (const p of selectedTagParts) {
+      totalSoh += p.totalSoh;
+      totalValue += p.totalValue;
+    }
+    return { totalSoh, totalValue };
+  }, [selectedTagParts]);
+
+  useEffect(() => {
+    setVisibleTagParts(100);
+  }, [selectedTag, tagSearch]);
 
   if (loading) return <div className="flex items-center justify-center min-h-[60vh] text-muted-foreground text-sm">Memuat data...</div>;
 
@@ -228,24 +314,31 @@ export default function DashboardPage() {
           <div className="px-4 sm:px-5 py-4 border-b">
             <div>
               <h2 className="text-sm font-semibold text-foreground">Distribusi SKU per Tag Produk</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">Jumlah SKU unik untuk setiap tag produk (kolom Tag Produk pada file SOH)</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Jumlah SKU unik untuk setiap tag produk (kolom Tag Produk pada file SOH) — klik box untuk melihat detail part</p>
             </div>
           </div>
           <div className="p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2 sm:gap-3">
             {skuPerTag.map((item, i) => (
-              <motion.div
+              <motion.button
+                type="button"
                 key={item.tag}
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: Math.min(i * 0.03, 0.5) }}
-                className="relative rounded-lg border bg-muted/30 px-3 sm:px-4 py-2.5 sm:py-3 text-center overflow-hidden"
+                onClick={() => {
+                  setTagSearch('');
+                  setSelectedTag(item.tag);
+                }}
+                className="relative rounded-lg border bg-muted/30 px-3 sm:px-4 py-2.5 sm:py-3 text-center overflow-hidden cursor-pointer transition-all hover:border-accent/60 hover:bg-accent/5 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <div className="absolute top-0 right-0 px-1.5 py-0.5 bg-accent/10 border-l border-b border-accent/20 rounded-bl-lg text-[9px] font-bold text-accent">
                   {item.percentage.toFixed(1)}%
                 </div>
                 <p className="text-base sm:text-lg font-bold text-foreground">{formatNumber(item.count)} <span className="text-[10px] sm:text-xs font-normal text-muted-foreground">SKU</span></p>
-                <p className="text-[10px] sm:text-[11px] text-muted-foreground mt-0.5 truncate font-medium" title={item.tag}>Tag {item.tag}</p>
-              </motion.div>
+                <p className="text-[10px] sm:text-[11px] text-muted-foreground mt-0.5 truncate font-medium" title={item.tag}>
+                  {item.tag === 'Tanpa Tag' ? item.tag : `Tag ${item.tag}`}
+                </p>
+              </motion.button>
             ))}
           </div>
         </div>
@@ -295,6 +388,118 @@ export default function DashboardPage() {
           </table>
         </div>
       </div>
+
+      {/* Detail Part per Tag Dialog */}
+      <Dialog open={!!selectedTag} onOpenChange={(open) => !open && setSelectedTag(null)}>
+        <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+              <Tags className="w-5 h-5 text-accent" />
+              Detail Part — {selectedTag === 'Tanpa Tag' ? 'Tanpa Tag' : `Tag ${selectedTag}`}
+            </DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm">
+              {formatNumber(selectedTagParts.length)} SKU unik · Total SOH: <strong className="text-foreground">{formatNumber(selectedTagTotals.totalSoh)} unit</strong> · Nilai Inventory: <strong className="text-foreground">{formatCurrency(selectedTagTotals.totalValue)}</strong> · {selectedStoreName} ({currentPeriodName})
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="relative mt-1">
+            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              value={tagSearch}
+              onChange={(e) => setTagSearch(e.target.value)}
+              placeholder="Cari kode SKU, nama part, brand, kategori, atau lokasi toko..."
+              className="pl-9 h-9 text-xs sm:text-sm"
+            />
+          </div>
+
+          <div className="mt-2 border rounded-xl overflow-auto flex-1 shadow-sm">
+            <table className="w-full text-xs text-left border-collapse min-w-[700px]">
+              <thead className="sticky top-0 bg-muted z-10 border-b">
+                <tr className="text-muted-foreground uppercase tracking-wider text-[10px] font-bold">
+                  <th className="px-3 py-2.5 w-[28%]">Part / SKU</th>
+                  <th className="px-3 py-2.5 w-[16%]">Brand / Kategori</th>
+                  <th className="px-3 py-2.5 w-[10%] text-right">Total SOH</th>
+                  <th className="px-3 py-2.5 w-[14%] text-right">Nilai Stok (HPP)</th>
+                  <th className="px-3 py-2.5 w-[32%]">Lokasi Toko (SOH)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {filteredTagParts.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">
+                      Tidak ada part yang cocok dengan pencarian.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredTagParts.slice(0, visibleTagParts).map((part) => {
+                    const storesWithStock = part.stores.filter((s) => s.soh > 0);
+                    const displayStores = storesWithStock.length > 0 ? storesWithStock : part.stores;
+                    return (
+                      <tr key={part.kodeProduk} className="hover:bg-muted/30 align-top transition-colors">
+                        <td className="px-3 py-2.5">
+                          <div className="font-bold font-mono text-xs">{part.kodeProduk}</div>
+                          <div className="text-[11px] text-muted-foreground mt-0.5 whitespace-normal break-words leading-snug">
+                            {part.namaPanjang}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Badge variant="outline" className="text-[10px] py-0 px-1.5 uppercase whitespace-nowrap">
+                            {part.brand}
+                          </Badge>
+                          <div className="text-[11px] text-muted-foreground mt-1 break-words leading-snug">
+                            {part.category}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap">
+                          {formatNumber(part.totalSoh)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                          {formatCurrency(part.totalValue)}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex flex-wrap gap-1">
+                            {displayStores.map((st) => (
+                              <span
+                                key={st.kodeToko}
+                                className="inline-flex flex-wrap items-center gap-x-1 px-1.5 py-0.5 rounded-md bg-muted/60 border border-border/50 text-[11px] max-w-full"
+                              >
+                                <span className="font-medium text-foreground break-words">{st.namaToko}</span>
+                                <span className="text-muted-foreground font-mono whitespace-nowrap text-[10px]">
+                                  ({formatNumber(st.soh)} SOH)
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+            {filteredTagParts.length > visibleTagParts && (
+              <div className="flex items-center justify-center gap-2 py-3 px-4 border-t bg-muted/10">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => setVisibleTagParts((c) => c + 100)}
+                >
+                  Tampilkan 100 lagi ({filteredTagParts.length - visibleTagParts} tersisa)
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => setVisibleTagParts(filteredTagParts.length)}
+                >
+                  Tampilkan Semua
+                </Button>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
