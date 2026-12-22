@@ -125,7 +125,7 @@ function detectHeaderRowIndex(rows: unknown[][], aliasMap: HeaderAliasMap<string
     const row = rows[i];
     if (!row || !Array.isArray(row)) continue;
     
-    const headers = row.map((cell) => normalizeColumnName(String(cell ?? '')));
+    const headers = row.map((cell) => normalizeColumnName(String(unwrapCellValue(cell) ?? '')));
     const nonEmptyHeaders = headers.filter(Boolean);
 
     if (nonEmptyHeaders.length < 2) continue;
@@ -306,7 +306,7 @@ export async function parseSOHExcel(file: File): Promise<SOHRecord[]> {
     throw new Error('Header kolom SOH tidak dikenali.');
   }
 
-  const normalizedHeaders = rows[headerRowIndex].map((cell) => normalizeColumnName(String(cell ?? '')));
+  const normalizedHeaders = rows[headerRowIndex].map((cell) => normalizeColumnName(String(unwrapCellValue(cell) ?? '')));
   const indexes = getColumnIndexes(normalizedHeaders, SOH_COLUMN_ALIASES);
   const dataRows = rows.slice(headerRowIndex + 1).filter(isNonEmptyRow);
 
