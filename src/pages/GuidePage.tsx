@@ -257,10 +257,10 @@ export default function GuidePage() {
               </div>
             </div>
 
-            <div className="rounded-lg border border-accent/30 bg-accent/5 p-4 space-y-2">
-              <p className="text-sm font-semibold text-foreground">📅 DSI — Days Sales of Inventory (Rata-rata Umur Stok)</p>
+            <div className="rounded-lg border border-accent/30 bg-accent/5 p-4 space-y-2.5">
+              <p className="text-sm font-semibold text-foreground">📅 DSI (Days Sales of Inventory) &amp; ITO (Inventory Turnover)</p>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Mengukur estimasi <strong>berapa hari stok yang ada saat ini akan habis terjual</strong> berdasarkan laju penjualan aktual (standar industri supply chain &amp; keuangan), dihitung baik secara <strong>Nasional</strong> maupun <strong>Per Toko</strong> di halaman Analisa Inventory.
+                Mengukur estimasi <strong>berapa hari stok yang ada saat ini akan habis terjual (DSI)</strong> serta <strong>berapa kali seluruh nilai stok berputar dalam 1 tahun (ITO)</strong> berdasarkan data real SOH dan Penjualan yang diupload (standar industri supply chain &amp; akuntansi). Dihitung baik secara <strong>Nasional</strong> maupun <strong>Per Toko</strong> di halaman Analisa Inventory.
               </p>
               <div className="space-y-1">
                 <p className="text-xs font-mono text-accent bg-accent/10 rounded px-2 py-1 inline-block">
@@ -268,15 +268,27 @@ export default function GuidePage() {
                 </p>
                 <br />
                 <p className="text-xs font-mono text-accent bg-accent/10 rounded px-2 py-1 inline-block">
-                  DSI (Fallback / Berbasis Unit) = Total SOH / Total Avg Daily Sales
+                  ITO Tahunan (Annualized) = 365 / DSI
                 </p>
                 <br />
                 <p className="text-xs font-mono text-muted-foreground bg-muted/40 rounded px-2 py-1 inline-block">
-                  Hubungan dengan ITO Tahunan: ITO ≈ 365 / DSI
+                  DSI (Fallback / Berbasis Unit) = Total SOH / Total Avg Daily Sales
+                </p>
+              </div>
+              <div className="rounded-md border bg-background/70 p-3 space-y-1.5 text-[11px] text-muted-foreground leading-relaxed">
+                <p className="font-semibold text-foreground">Langkah Perhitungan &amp; Cara Membaca (untuk Laporan Manajemen):</p>
+                <ol className="list-decimal ml-4 space-y-1">
+                  <li><strong>Total Nilai Inventory (HPP)</strong> diambil dari penjumlahan kolom <code className="font-mono">Value Stock</code> pada data <strong>SOH</strong> toko aktif.</li>
+                  <li><strong>Total HPP Penjualan (COGS)</strong> diambil dari penjumlahan <code className="font-mono">Qty × HPP</code> pada data <strong>Sales</strong> selama periode analisis (saat memilih 1 bulan, sistem otomatis menggabungkan hingga <strong>3 bulan terakhir</strong>, mis. 90–92 hari transaksi, agar laju penjualan stabil).</li>
+                  <li><strong>DSI</strong> dihitung dari rasio keduanya dikali jumlah hari periode. Contoh: bila menghasilkan <strong>63 hari</strong> dari data <strong>91 hari</strong>, artinya stok saat ini rata-rata cukup untuk 63 hari penjualan.</li>
+                  <li><strong>ITO Tahunan</strong> dihitung dari <code className="font-mono">365 ÷ DSI</code>. Contoh: <code className="font-mono">365 ÷ 63 ≈ 5,8x/thn</code>, artinya seluruh nilai stok rata-rata berputar (terjual habis dan terisi kembali) sekitar <strong>5,8 kali dalam setahun</strong>.</li>
+                </ol>
+                <p className="pt-1 border-t border-border/50">
+                  <strong>Catatan Perbedaan ITO:</strong> Di halaman <strong>Analisa Inventory</strong>, ITO ditampilkan dalam basis <strong>tahunan (x/thn)</strong> agar mudah dibaca bersama DSI. Di halaman <strong>Tren Historis</strong>, ITO ditampilkan dalam basis <strong>bulanan</strong> (<code className="font-mono">COGS 1 bulan ÷ Rata-rata Nilai Stok</code>) sehingga nilainya sekitar 1/12 dari ITO tahunan. Semakin kecil hari DSI (semakin besar ITO), semakin cepat dan sehat perputaran stok.
                 </p>
               </div>
               <p className="text-[11px] text-muted-foreground leading-relaxed">
-                <em>Catatan:</em> Total HPP Penjualan = <code className="font-mono">Σ (Qty Terjual × HPP per unit)</code> selama periode analisis (otomatis menggunakan rolling window hingga 3 bulan terakhir saat memilih 1 bulan). Jika data HPP penjualan belum tersedia, sistem otomatis menggunakan rasio unit (<code className="font-mono">Total SOH / Total Avg Daily Sales</code>), lalu fallback ke rata-rata kolom DSI pada file SOH. Semakin kecil angka DSI, semakin cepat perputaran stok.
+                <em>Fallback Otomatis:</em> Jika data HPP penjualan belum tersedia pada periode terpilih, sistem otomatis beralih ke rasio unit (<code className="font-mono">Total SOH / Total Avg Daily Sales</code>), lalu rata-rata kolom DSI pada file SOH.
               </p>
             </div>
           </div>
