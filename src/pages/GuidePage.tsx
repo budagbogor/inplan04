@@ -256,6 +256,29 @@ export default function GuidePage() {
                 <p><span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-red-500/10 text-red-600 border-red-500/30 mr-1">Dead Stock</span> 0 penjualan / bln (stok mengendap)</p>
               </div>
             </div>
+
+            <div className="rounded-lg border border-accent/30 bg-accent/5 p-4 space-y-2">
+              <p className="text-sm font-semibold text-foreground">📅 DSI — Days Sales of Inventory (Rata-rata Umur Stok)</p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Mengukur estimasi <strong>berapa hari stok yang ada saat ini akan habis terjual</strong> berdasarkan laju penjualan aktual (standar industri supply chain &amp; keuangan), dihitung baik secara <strong>Nasional</strong> maupun <strong>Per Toko</strong> di halaman Analisa Inventory.
+              </p>
+              <div className="space-y-1">
+                <p className="text-xs font-mono text-accent bg-accent/10 rounded px-2 py-1 inline-block">
+                  DSI (Utama / Berbasis HPP) = (Total Nilai Inventory (HPP) / Total HPP Penjualan) × Hari Periode
+                </p>
+                <br />
+                <p className="text-xs font-mono text-accent bg-accent/10 rounded px-2 py-1 inline-block">
+                  DSI (Fallback / Berbasis Unit) = Total SOH / Total Avg Daily Sales
+                </p>
+                <br />
+                <p className="text-xs font-mono text-muted-foreground bg-muted/40 rounded px-2 py-1 inline-block">
+                  Hubungan dengan ITO Tahunan: ITO ≈ 365 / DSI
+                </p>
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                <em>Catatan:</em> Total HPP Penjualan = <code className="font-mono">Σ (Qty Terjual × HPP per unit)</code> selama periode analisis (otomatis menggunakan rolling window hingga 3 bulan terakhir saat memilih 1 bulan). Jika data HPP penjualan belum tersedia, sistem otomatis menggunakan rasio unit (<code className="font-mono">Total SOH / Total Avg Daily Sales</code>), lalu fallback ke rata-rata kolom DSI pada file SOH. Semakin kecil angka DSI, semakin cepat perputaran stok.
+              </p>
+            </div>
           </div>
         </Section>
       </div>

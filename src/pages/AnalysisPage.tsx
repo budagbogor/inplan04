@@ -46,6 +46,9 @@ interface StoreHealth {
   overstockValue: number;
   stockEfficiency: number;
   avgDsi: number;
+  totalCogs: number;
+  dsiPeriodDays: number;
+  dsiMethod: 'cogs' | 'unit' | 'soh';
   tagBreakdown: { tag: string; count: number; qty: number; value: number }[];
 }
 
@@ -62,6 +65,9 @@ interface NationalHealth {
   overstockValue: number;
   stockEfficiency: number;
   avgDsi: number;
+  totalCogs: number;
+  dsiPeriodDays: number;
+  dsiMethod: 'cogs' | 'unit' | 'soh';
   storeCount: number;
   criticalOrderItems: number;
   tagBreakdown: { tag: string; count: number; qty: number; value: number }[];
@@ -69,11 +75,30 @@ interface NationalHealth {
 }
 
 /* ─── Analysis Logic ─── */
-function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): NationalHealth {
+function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[], sales: SalesRecord[]): NationalHealth {
   const storeMap = new Map<string, SOHRecord[]>();
   for (const r of soh) {
     if (!storeMap.has(r.kodeToko)) storeMap.set(r.kodeToko, []);
     storeMap.get(r.kodeToko)!.push(r);
+  }
+
+  // Hitung periode hari & total COGS (HPP × Qty) per toko dan nasional untuk DSI standar industri
+  const salesPeriodsCount = new Set(sales.map(s => s.period).filter(Boolean)).size;
+  const uniqueDatesCount = new Set(sales.map(s => s.tanggal).filter(Boolean)).size;
+  const dsiPeriodDays = salesPeriodsCount > 0
+    ? Math.max(uniqueDatesCount, salesPeriodsCount * 30)
+    : Math.max(uniqueDatesCount, 30);
+
+  const cogsByStore = new Map<string, number>();
+  let natTotalCogs = 0;
+  for (const s of sales) {
+    const lineCogs = s.qty * (s.hpp || 0);
+    if (lineCogs > 0) {
+      natTotalCogs += lineCogs;
+      if (s.kodeToko) {
+        cogsByStore.set(s.kodeToko, (cogsByStore.get(s.kodeToko) || 0) + lineCogs);
+      }
+    }
   }
 
   const orderMap = new Map<string, StoreOrderSummary>();
@@ -87,6 +112,7 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
   let natOsCount = 0, natOsQty = 0, natOsValue = 0;
   let natInefficientQty = 0;
   let natDsiSum = 0, natDsiCount = 0;
+  let natDailySales = 0;
   let natCritical = 0;
 
   for (const [kodeToko, records] of storeMap) {
@@ -96,6 +122,7 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
     let osCount = 0, osQty = 0, osValue = 0;
     let storeInefficientQty = 0;
     let dsiSum = 0, dsiCount = 0;
+    let storeDailySales = 0;
     const tagMap = new Map<string, { count: number; qty: number; value: number }>();
 
     for (const r of records) {
@@ -145,6 +172,13 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
         dsiSum += r.dsi;
         dsiCount++;
       }
+
+      const rowDailySales = r.avgDailySales > 0
+        ? r.avgDailySales
+        : (r.avgSalesM3 + r.avgSalesM2 + r.avgSalesM1) / 3 / 30;
+      if (rowDailySales > 0) {
+        storeDailySales += rowDailySales;
+      }
     }
 
     const totalSku = records.length;
@@ -152,6 +186,22 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
     const stockEfficiency = totalQty > 0
       ? Math.max(0, Math.min(100, ((totalQty - storeInefficientQty) / totalQty) * 100))
       : 0;
+
+    // DSI Standar Industri: (Total Nilai Inventory / Total HPP Penjualan) × Hari Periode
+    // Fallback berbasis unit: Total SOH / Total Avg Daily Sales
+    const storeCogs = cogsByStore.get(kodeToko) || 0;
+    let storeDsi = 0;
+    let storeDsiMethod: 'cogs' | 'unit' | 'soh' = 'soh';
+    if (storeCogs > 0 && totalValue > 0) {
+      storeDsi = Math.round((totalValue / storeCogs) * dsiPeriodDays);
+      storeDsiMethod = 'cogs';
+    } else if (storeDailySales > 0 && totalQty > 0) {
+      storeDsi = Math.round(totalQty / storeDailySales);
+      storeDsiMethod = 'unit';
+    } else if (dsiCount > 0) {
+      storeDsi = Math.round(dsiSum / dsiCount);
+      storeDsiMethod = 'soh';
+    }
 
     const storeOrder = orderMap.get(kodeToko);
 
@@ -170,7 +220,10 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
       overstockQty: osQty,
       overstockValue: Math.round(osValue),
       stockEfficiency: Math.round(stockEfficiency * 10) / 10,
-      avgDsi: dsiCount > 0 ? Math.round(dsiSum / dsiCount) : 0,
+      avgDsi: storeDsi,
+      totalCogs: Math.round(storeCogs),
+      dsiPeriodDays,
+      dsiMethod: storeDsiMethod,
       tagBreakdown: Array.from(tagMap.entries())
         .map(([tag, v]) => ({ tag, ...v }))
         .sort((a, b) => b.value - a.value),
@@ -188,12 +241,26 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
     natInefficientQty += storeInefficientQty;
     natDsiSum += dsiSum;
     natDsiCount += dsiCount;
+    natDailySales += storeDailySales;
     natCritical += storeOrder?.criticalCount ?? 0;
   }
 
   const natEfficiency = natTotalQty > 0
     ? Math.max(0, Math.min(100, ((natTotalQty - natInefficientQty) / natTotalQty) * 100))
     : 0;
+
+  let natAvgDsi = 0;
+  let natDsiMethod: 'cogs' | 'unit' | 'soh' = 'soh';
+  if (natTotalCogs > 0 && natTotalValue > 0) {
+    natAvgDsi = Math.round((natTotalValue / natTotalCogs) * dsiPeriodDays);
+    natDsiMethod = 'cogs';
+  } else if (natDailySales > 0 && natTotalQty > 0) {
+    natAvgDsi = Math.round(natTotalQty / natDailySales);
+    natDsiMethod = 'unit';
+  } else if (natDsiCount > 0) {
+    natAvgDsi = Math.round(natDsiSum / natDsiCount);
+    natDsiMethod = 'soh';
+  }
 
   stores.sort((a, b) => a.stockEfficiency - b.stockEfficiency);
 
@@ -209,7 +276,10 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[]): N
     overstockQty: natOsQty,
     overstockValue: natOsValue,
     stockEfficiency: Math.round(natEfficiency * 10) / 10,
-    avgDsi: natDsiCount > 0 ? Math.round(natDsiSum / natDsiCount) : 0,
+    avgDsi: natAvgDsi,
+    totalCogs: Math.round(natTotalCogs),
+    dsiPeriodDays,
+    dsiMethod: natDsiMethod,
     storeCount: stores.length,
     criticalOrderItems: natCritical,
     tagBreakdown: Array.from(nationalTagMap.entries())
@@ -296,8 +366,8 @@ export default function AnalysisPage() {
   [salesData, filteredSoh]);
 
   const health = useMemo(() => 
-    analyzeHealth(filteredSoh, orderSummaries),
-  [filteredSoh, orderSummaries]);
+    analyzeHealth(filteredSoh, orderSummaries, salesData),
+  [filteredSoh, orderSummaries, salesData]);
 
   const filteredStores = useMemo(() => {
     if (!searchTerm) return health.stores;
@@ -550,7 +620,19 @@ export default function AnalysisPage() {
         <StatCard title="Non-Moving SKU" value={`${health.nonMovingPercent.toFixed(1)}%`} subtitle={`${formatNumber(health.nonMovingCount)} item`} icon={PackageX} variant="warning" />
         <StatCard title="Nilai Non-Moving" value={formatCurrency(health.nonMovingValue)} subtitle={`${formatNumber(health.nonMovingQty)} pcs`} icon={TrendingDown} variant="destructive" />
         <StatCard title="Overstock SKU" value={formatNumber(health.overstockCount)} subtitle={formatCurrency(health.overstockValue)} icon={AlertTriangle} variant="warning" />
-        <StatCard title="Avg DSI" value={`${health.avgDsi} hari`} icon={BarChart3} variant="accent" />
+        <StatCard
+          title="Avg DSI"
+          value={`${health.avgDsi} hari`}
+          subtitle={
+            health.dsiMethod === 'cogs'
+              ? `Berbasis HPP (${health.dsiPeriodDays} hari)${health.avgDsi > 0 ? ` • ITO ${(365 / health.avgDsi).toFixed(1)}x/thn` : ''}`
+              : health.dsiMethod === 'unit'
+                ? 'Berbasis rasio unit SOH / Avg Daily'
+                : 'Rata-rata DSI dari data SOH'
+          }
+          icon={BarChart3}
+          variant="accent"
+        />
         <StatCard title="Critical Order" value={formatNumber(health.criticalOrderItems)} subtitle={`${health.storeCount} toko`} icon={ShieldCheck} variant="destructive" />
       </div>
 
@@ -796,10 +878,29 @@ export default function AnalysisPage() {
                     </div>
                   </div>
 
-                  {/* Stock Efficiency detail */}
-                  <div className="bg-muted/20 rounded-lg p-2.5 text-center">
-                    <p className="text-[10px] text-muted-foreground">S/E = ({formatNumber(store.totalQty)} − ({formatNumber(store.overstockQty)} + {formatNumber(store.nonMovingQty)})) / {formatNumber(store.totalQty)} × 100%</p>
-                    <p className={`text-sm font-bold font-mono ${efficiencyColor(store.stockEfficiency)}`}>= {store.stockEfficiency}%</p>
+                  {/* Stock Efficiency & DSI detail */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <div className="bg-muted/20 rounded-lg p-2.5 text-center">
+                      <p className="text-[10px] text-muted-foreground">S/E = ({formatNumber(store.totalQty)} − ({formatNumber(store.overstockQty)} + {formatNumber(store.nonMovingQty)})) / {formatNumber(store.totalQty)} × 100%</p>
+                      <p className={`text-sm font-bold font-mono ${efficiencyColor(store.stockEfficiency)}`}>= {store.stockEfficiency}%</p>
+                    </div>
+                    <div className="bg-accent/5 border border-accent/20 rounded-lg p-2.5 text-center">
+                      <p className="text-[10px] text-muted-foreground">
+                        {store.dsiMethod === 'cogs'
+                          ? `DSI = (${formatCurrency(store.totalValue)} / ${formatCurrency(store.totalCogs)}) × ${store.dsiPeriodDays} hari`
+                          : store.dsiMethod === 'unit'
+                            ? 'DSI = Total SOH / Total Avg Daily Sales'
+                            : 'DSI = Rata-rata kolom DSI SOH'}
+                      </p>
+                      <p className="text-sm font-bold font-mono text-accent">
+                        = {store.avgDsi} hari
+                        {store.avgDsi > 0 && (
+                          <span className="text-[11px] font-normal text-muted-foreground ml-1.5">
+                            (ITO ≈ {(365 / store.avgDsi).toFixed(1)}x/thn)
+                          </span>
+                        )}
+                      </p>
+                    </div>
                   </div>
 
                   {/* Tag breakdown */}
