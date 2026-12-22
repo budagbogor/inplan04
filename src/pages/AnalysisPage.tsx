@@ -46,6 +46,7 @@ interface StoreHealth {
   overstockValue: number;
   stockEfficiency: number;
   avgDsi: number;
+  avgSkuDsi: number;
   totalCogs: number;
   dsiPeriodDays: number;
   dsiMethod: 'cogs' | 'unit' | 'soh';
@@ -65,9 +66,11 @@ interface NationalHealth {
   overstockValue: number;
   stockEfficiency: number;
   avgDsi: number;
+  avgSkuDsi: number;
   totalCogs: number;
   dsiPeriodDays: number;
   dsiMethod: 'cogs' | 'unit' | 'soh';
+  zeroSohStoreCount: number;
   storeCount: number;
   criticalOrderItems: number;
   tagBreakdown: { tag: string; count: number; qty: number; value: number }[];
@@ -90,14 +93,10 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[], sa
     : Math.max(uniqueDatesCount, 30);
 
   const cogsByStore = new Map<string, number>();
-  let natTotalCogs = 0;
   for (const s of sales) {
     const lineCogs = s.qty * (s.hpp || 0);
-    if (lineCogs > 0) {
-      natTotalCogs += lineCogs;
-      if (s.kodeToko) {
-        cogsByStore.set(s.kodeToko, (cogsByStore.get(s.kodeToko) || 0) + lineCogs);
-      }
+    if (lineCogs > 0 && s.kodeToko) {
+      cogsByStore.set(s.kodeToko, (cogsByStore.get(s.kodeToko) || 0) + lineCogs);
     }
   }
 
@@ -113,6 +112,8 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[], sa
   let natInefficientQty = 0;
   let natDsiSum = 0, natDsiCount = 0;
   let natDailySales = 0;
+  let natMatchedCogs = 0;
+  let zeroSohStoreCount = 0;
   let natCritical = 0;
 
   for (const [kodeToko, records] of storeMap) {
@@ -203,7 +204,15 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[], sa
       storeDsiMethod = 'soh';
     }
 
+    const storeAvgSkuDsi = dsiCount > 0 ? Math.round(dsiSum / dsiCount) : 0;
     const storeOrder = orderMap.get(kodeToko);
+
+    if (totalQty === 0 && totalValue === 0) {
+      zeroSohStoreCount++;
+    } else if (storeCogs > 0) {
+      // Hanya sertakan COGS toko yang memiliki data SOH valid agar pembilang & penyebut DSI Nasional seimbang
+      natMatchedCogs += storeCogs;
+    }
 
     stores.push({
       kodeToko,
@@ -221,6 +230,7 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[], sa
       overstockValue: Math.round(osValue),
       stockEfficiency: Math.round(stockEfficiency * 10) / 10,
       avgDsi: storeDsi,
+      avgSkuDsi: storeAvgSkuDsi,
       totalCogs: Math.round(storeCogs),
       dsiPeriodDays,
       dsiMethod: storeDsiMethod,
@@ -249,16 +259,17 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[], sa
     ? Math.max(0, Math.min(100, ((natTotalQty - natInefficientQty) / natTotalQty) * 100))
     : 0;
 
+  const natAvgSkuDsi = natDsiCount > 0 ? Math.round(natDsiSum / natDsiCount) : 0;
   let natAvgDsi = 0;
   let natDsiMethod: 'cogs' | 'unit' | 'soh' = 'soh';
-  if (natTotalCogs > 0 && natTotalValue > 0) {
-    natAvgDsi = Math.round((natTotalValue / natTotalCogs) * dsiPeriodDays);
+  if (natMatchedCogs > 0 && natTotalValue > 0) {
+    natAvgDsi = Math.round((natTotalValue / natMatchedCogs) * dsiPeriodDays);
     natDsiMethod = 'cogs';
   } else if (natDailySales > 0 && natTotalQty > 0) {
     natAvgDsi = Math.round(natTotalQty / natDailySales);
     natDsiMethod = 'unit';
   } else if (natDsiCount > 0) {
-    natAvgDsi = Math.round(natDsiSum / natDsiCount);
+    natAvgDsi = natAvgSkuDsi;
     natDsiMethod = 'soh';
   }
 
@@ -277,9 +288,11 @@ function analyzeHealth(soh: SOHRecord[], orderSummaries: StoreOrderSummary[], sa
     overstockValue: natOsValue,
     stockEfficiency: Math.round(natEfficiency * 10) / 10,
     avgDsi: natAvgDsi,
-    totalCogs: Math.round(natTotalCogs),
+    avgSkuDsi: natAvgSkuDsi,
+    totalCogs: Math.round(natMatchedCogs),
     dsiPeriodDays,
     dsiMethod: natDsiMethod,
+    zeroSohStoreCount,
     storeCount: stores.length,
     criticalOrderItems: natCritical,
     tagBreakdown: Array.from(nationalTagMap.entries())
@@ -625,16 +638,25 @@ export default function AnalysisPage() {
           value={`${health.avgDsi} hari`}
           subtitle={
             health.dsiMethod === 'cogs'
-              ? `Berbasis HPP (${health.dsiPeriodDays} hari)${health.avgDsi > 0 ? ` • ITO ${(365 / health.avgDsi).toFixed(1)}x/thn` : ''}`
+              ? `HPP (${health.dsiPeriodDays} hr)${health.avgDsi > 0 ? ` • ITO ${(365 / health.avgDsi).toFixed(1)}x/thn` : ''}${health.avgSkuDsi > 0 ? ` • Avg/SKU: ${health.avgSkuDsi} hr` : ''}`
               : health.dsiMethod === 'unit'
-                ? 'Berbasis rasio unit SOH / Avg Daily'
-                : 'Rata-rata DSI dari data SOH'
+                ? `Rasio Unit${health.avgSkuDsi > 0 ? ` • Avg/SKU: ${health.avgSkuDsi} hr` : ''}`
+                : 'Rata-rata DSI/SKU (SOH)'
           }
           icon={BarChart3}
           variant="accent"
         />
         <StatCard title="Critical Order" value={formatNumber(health.criticalOrderItems)} subtitle={`${health.storeCount} toko`} icon={ShieldCheck} variant="destructive" />
       </div>
+
+      {health.zeroSohStoreCount > 0 && (
+        <div className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 flex items-start gap-2.5 text-xs text-foreground">
+          <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong>Perhatian Kelengkapan Data SOH:</strong> Terdeteksi <strong>{health.zeroSohStoreCount} toko</strong> memiliki total stok (SOH) = 0 pada periode terpilih (kemungkinan file SOH wilayah tersebut perlu di-upload ulang). Untuk menjaga akurasi, penjualan (COGS) dari toko tersebut otomatis dikecualikan dari perhitungan <strong>DSI Nasional</strong>.
+          </p>
+        </div>
+      )}
 
 
       {/* ─── Non-Moving by Tag ─── */}
@@ -900,6 +922,11 @@ export default function AnalysisPage() {
                           </span>
                         )}
                       </p>
+                      {store.avgSkuDsi > 0 && store.dsiMethod !== 'soh' && (
+                        <p className="text-[10px] text-muted-foreground mt-0.5 font-mono">
+                          Avg DSI/SKU (SOH): <span className="font-semibold text-foreground">{store.avgSkuDsi} hari</span> (indikator slow-moving rak)
+                        </p>
+                      )}
                     </div>
                   </div>
 

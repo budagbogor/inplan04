@@ -284,6 +284,13 @@ export default function GuidePage() {
                   <li><strong>ITO Tahunan</strong> dihitung dari <code className="font-mono">365 ÷ DSI</code>. Contoh: <code className="font-mono">365 ÷ 63 ≈ 5,8x/thn</code>, artinya seluruh nilai stok rata-rata berputar (terjual habis dan terisi kembali) sekitar <strong>5,8 kali dalam setahun</strong>.</li>
                 </ol>
                 <p className="pt-1 border-t border-border/50">
+                  <strong>Dua Sudut Pandang DSI yang Ditampilkan:</strong>
+                </p>
+                <ul className="list-disc ml-4 space-y-0.5">
+                  <li><strong>DSI Berbasis HPP (Angka Utama / Finansial):</strong> Mengukur kecepatan perputaran <em>modal rupiah</em> (standar CFO &amp; akuntansi). Toko yang data SOH-nya 0 otomatis dikecualikan dari penyebut COGS Nasional agar rasio tetap akurat.</li>
+                  <li><strong>Avg DSI/SKU (Pembanding / Operasional Rak):</strong> Rata-rata sederhana kolom DSI dari file SOH per item SKU (<code className="font-mono">Σ DSI ÷ Jumlah SKU dengan DSI &gt; 0</code>). Angkanya biasanya lebih tinggi karena dipengaruhi barang <em>slow-moving</em> di rak.</li>
+                </ul>
+                <p className="pt-1 border-t border-border/50">
                   <strong>Catatan Perbedaan ITO:</strong> Di halaman <strong>Analisa Inventory</strong>, ITO ditampilkan dalam basis <strong>tahunan (x/thn)</strong> agar mudah dibaca bersama DSI. Di halaman <strong>Tren Historis</strong>, ITO ditampilkan dalam basis <strong>bulanan</strong> (<code className="font-mono">COGS 1 bulan ÷ Rata-rata Nilai Stok</code>) sehingga nilainya sekitar 1/12 dari ITO tahunan. Semakin kecil hari DSI (semakin besar ITO), semakin cepat dan sehat perputaran stok.
                 </p>
               </div>
